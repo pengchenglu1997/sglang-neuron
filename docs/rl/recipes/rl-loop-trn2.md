@@ -23,7 +23,7 @@ yes; a person running these commands by hand is not asked anything. Sources read
 | Piece | Status | Where |
 |---|---|---|
 | Engine with pull request 20 (in-place reload from disk) | ran on hardware: trn2, TP4, Qwen3-0.6B and Qwen3-8B, equal to a fresh start | [RESULTS.md 8.1](../RESULTS.md#81-upstream-pr-20-on-its-own-branch) |
-| `/pull_weights` of pull request 21 | read only; built together with pull request 20 off the device (CPU): the patch folder matches `miles-engine-patch.sha256` and byte-compiles | section 4 step 0 |
+| `/pull_weights` of pull request 21 | read only; built together with pull request 20 off the device: the patch folder matches `miles-engine-patch.sha256` and byte-compiles | section 4 step 0 |
 | `/pull_weights` of our shim `rl/66_pull_weights_shim.py` | off-device test only, with the publisher of Miles `9011e81` (`rl/66_pull_weights_shim_test.py`); `delta.py` and `disk_delta.py` unchanged from `9011e81` to `863ec92` | [rl/docs/EXPERIMENTS.md](../../../rl/docs/EXPERIMENTS.md) section 6 |
 | Replay of Miles's calls `rl/64_miles_replay.py` | off-device test only, against `rl/selftest_fake_server.py`; calls read at Miles `9011e81` | same |
 | Miles trainer | read only; never installed or run by us | - |
@@ -59,7 +59,7 @@ git fetch upstream pull/20/head:pr20 pull/21/head:pr21
 git worktree add -b miles-engine $W/eng pr20
 git -C $W/eng checkout pr21 -- sglang_neuron/weight_sync
 git -C $W/eng apply $REPO/docs/rl/recipes/miles-engine-general_plugin.patch    # the one merge conflict, resolved: both registrations kept
-git -C $W/eng -c user.name=recipe -c user.email=recipe@localhost commit -qam "pull requests 20 and 21"
+git -C $W/eng -c user.name=recipe -c user.email=none commit -qam "pull requests 20 and 21"
 python3 rl/make_patch_dir.py --fork $W/eng --ref miles-engine --out $W/patch_pr20_21 || echo "STOP: patch folder"
 (cd $W/patch_pr20_21 && sha256sum -c $REPO/docs/rl/recipes/miles-engine-patch.sha256) || echo "STOP: patch folder differs"
 # 1. image, model, libraries
@@ -114,7 +114,7 @@ uses port 30001: tunnel `-L 30001:127.0.0.1:30001` and `--rollout-external-engin
 (`ray_backend/backend.py:105-125`, `:49-55`): run it only inside its own container, as below, on a machine with no other Ray.
 
 ```bash
-# 0. on the host: engine port and shared folder, both over ssh (TRN2 = user@trn2-host)
+# 0. on the host: engine port and shared folder, both over ssh (TRN2 = the ssh name of the trn2 host)
 ssh -f -N -L 30000:127.0.0.1:30000 $TRN2
 curl -sf 127.0.0.1:30000/health && echo tunnel ok || echo "STOP: no tunnel"
 sudo mkdir -p /mnt/miles && sudo chown $(id -u):$(id -g) /mnt/miles
@@ -185,10 +185,12 @@ Fields that matter here, and why (Miles `863ec92`):
 
 ## 6. Check ladder
 
-Today, off the device (CPU only, none of it evidence about hardware): section 4 step 0 with its `sha256sum -c` (done once on
-2026-11-29, matches); the max GSM8K prompt length with the Qwen3 chat template; what `POST /workers` of the `sglang_router`
-package checks; the shim and replay tests against `rl/selftest_fake_server.py`; a post-write hook script and its test, if sshfs
-is not allowed between the machines.
+Today, off the device (CPU only, none of it evidence about hardware):
+- the engine build of section 4 step 0 with its `sha256sum -c` (done once on 2026-11-29: it matches);
+- the longest GSM8K prompt with the Qwen3 chat template, in tokens;
+- what `POST /workers` of the `sglang_router` package checks;
+- the shim and replay tests against `rl/selftest_fake_server.py`;
+- a post-write hook script and its test, if sshfs is not allowed between the machines.
 
 The first session runs a0, a and b; c and d only if b passes. A failed step ends the ladder; record it and stop.
 
