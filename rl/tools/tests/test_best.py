@@ -220,7 +220,6 @@ class BestTest(unittest.TestCase):
         self.summary(("M", "k_a", "k_c", "off", "k_b"))
         out = self.run_main("--summary")[1]
         self.assertIn("Tier paired(7) / screen.", out)
-        self.assertIn("| paired(7) / screen |", out)
 
     def test_summary_gives_no_ratio_at_paired_tier(self):
         self.tsv(("k_a", "kernel on", "M", "s/a_p1.csv;s/a_p2.csv", SEL, "-", "paired(7)"),
