@@ -13,15 +13,10 @@ carries a tier, the strength of the evidence behind it; all of these are `screen
 - **Qwen3-0.6B**: 2,449.8 tok/s (this fork, switches off) -> 3,332.0 tok/s (this fork, switches on): 1.36x. vllm-neuron: 2,377.1 tok/s; switches on against it: 1.40x; this fork, switches off against it: within 10 percent, not distinguished at screen tier. Tier screen.
 - **Qwen3-8B**: 1,421.1 tok/s (released image v0.1.0) -> 1,500.8 tok/s (this fork, switches on): within 10 percent, not distinguished at screen tier. vllm-neuron: 1,119.6 tok/s; switches on against it: 1.34x; released image v0.1.0 against it: 1.27x. Tier screen.
 
-| Model | This fork, switches on | Switches off, or released image | vllm-neuron | Tier |
-|---|---|---|---|---|
-| Qwen3-0.6B | 3,337.3 / 3,326.7 | 2,452.9 / 2,446.6 (this fork, switches off) | 2,378.2 / 2,376.0 | screen |
-| Qwen3-8B | 1,497.5 / 1,504.1 | 1,421.0 / 1,421.3 (released image v0.1.0) | 1,126.9 / 1,112.4 | screen |
-
-Table cells: pass 1 / pass 2, tok/s at concurrency 32; the lines above use the mean of the two passes.
+Each figure: tok/s at concurrency 32, the mean of the passes; the value of each pass is in the full table.
 <!-- best-summary:end -->
 
-Setting of every cell: one chip of a trn2.48xlarge, tensor parallel 4, prompt 1,024 tokens, 256 output tokens, 64 requests at concurrency 32,
+Setting of every figure: one chip of a trn2.48xlarge, tensor parallel 4, prompt 1,024 tokens, 256 output tokens, 64 requests at concurrency 32,
 temperature 0; [vllm-neuron](https://github.com/vllm-project/vllm-neuron) 0.29.0.1.2.0. Every SGLang-Neuron server, the baselines included, ran the `temperature`
 sampler (upstream's docs use `greedy`; expect a smaller gain with it, [RESULTS.md](docs/rl/RESULTS.md) section 8.5) with the launch flags of step 3.
 
