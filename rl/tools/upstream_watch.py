@@ -1,33 +1,28 @@
 #!/usr/bin/env python3
 """Upstream watch: what is new in the upstream repository, mainly pull requests (standard library only).
 
-    python rl/tools/upstream_watch.py --print     fetch and print the report; writes nothing (people, agents)
-    python rl/tools/upstream_watch.py --update    CI mode: find or create the issue "Upstream watch" of the fork and update it
+    GITHUB_TOKEN=$(gh auth token) python rl/tools/upstream_watch.py --print    print the report; writes nothing
+    python rl/tools/upstream_watch.py --update    CI mode (the lead's step): find or create the issue "Upstream watch", update it
 
-Reads the GitHub REST API (token from the environment variable GITHUB_TOKEN when present; public reads work without
-one at a low rate). Per upstream pull request: state, draft, author, title, update date, head commit; for an open one
-also the changed paths, compared with "our files": the paths that the fork's branches main and integration change
-against upstream-main, minus the team paths (common.is_team). Also: how far the mirror upstream-main is behind
-upstream's default branch.
+Run `git fetch` of the fork's remote first: "our files" and the mirror come from the local refs/remotes/<remote>/{upstream-main,
+main,integration}, not from the network; the report prints the sha of each ref it used. Without GITHUB_TOKEN the API allows
+only 60 reads per hour. What the report holds, what a run writes and where: rl/README.md, section "Upstream watch".
 
---update keeps its state in the issue itself: the body is generated, and ends with a hidden comment that holds the
-machine state (numbers, states, booleans and hex ids only, validated on read). When the fresh snapshot differs from the
-stored state in a way listed in detect_changes, one comment lists the changes and the body is rewritten; otherwise
-nothing is written. The first run creates the issue and adds no comment. Every API call that fails, and every list
-that cannot be read to its end, stops the run before anything is written.
-
-Every text that comes from upstream (title, login, path, branch name) is untrusted: it never reaches a shell, and
-in markdown it is neutralised by esc() (pipe, backtick, brackets, angle brackets, emphasis marks, new lines, "@" and
-"#123" cross references, a length cap). Pure functions (esc, render_body, parse_state, detect_changes, overlap) are
-separate from the network code; rl/tools/tests/test_upstream_watch.py runs them without a network.
+State is kept in the issue itself, in a hidden comment (numbers, states, booleans and hex ids only, validated on read, at
+most STATE_CAP entries). Every API call that fails, and every list that cannot be read to its end, stops the run before
+anything is written. Every text that comes from upstream (title, login, path, branch name) is untrusted: it never reaches
+a shell, and in markdown esc() neutralises it. The pure functions (esc, render_body, parse_state, detect_changes, overlap)
+are separate from the network code; rl/tools/tests/test_upstream_watch.py runs them without a network.
 """
 import argparse
+import http.client
 import json
 import os
 import re
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -46,7 +41,10 @@ PER_PAGE = 100
 MAX_PAGES = 100
 TITLE_CAP = 80
 PATH_CAP = 100
-PATHS_SHOWN = 5
+PATHS_SHOWN = 2
+MAX_FILES = 3000  # GET /pulls/{n}/files returns at most this many files
+STATE_CAP = 400  # entries of the stored state: the open pull requests first, then the highest numbers
+RESERVE = 200  # characters kept free for headings and the "not listed" line
 MAX_BODY = 60000
 MAX_LISTED_CHANGES = 50
 ZWSP = "&#8203;"
@@ -69,31 +67,62 @@ class NotFound(WatchError):
 
 # ---------------------------------------------------------------- neutralising text from upstream
 
-def esc(text, cap=TITLE_CAP):
-    """Make an untrusted one-line text safe inside a markdown table cell or list item."""
-    s = text if isinstance(text, str) else ""
-    s = "".join(" " if c in "\r\n\t\v\f" or ord(c) < 32 or 0x7F <= ord(c) < 0xA0 or c in "  " else c for c in s)
-    s = re.sub(r" {2,}", " ", s).strip()
-    if len(s) > cap:
-        s = s[:cap - 3].rstrip() + "..."
-    out = []
-    for i, c in enumerate(s):
-        if c == "#" and s[i + 1:i + 2].isdigit():
-            # "#123": break the autolink to the fork's own issue or pull request with the same number
-            out.append("#" + ZWSP)
+def _digit(ch):
+    return len(ch) == 1 and "0" <= ch <= "9"
+
+
+def _tokens(s):
+    """The escaped form of s as atomic pieces (an entity or a backslash pair is never split)."""
+    toks = []
+    i, n = 0, len(s)
+    while i < n:
+        c = s[i]
+        if c == "#" and _digit(s[i + 1:i + 2]):
+            toks.append("#" + ZWSP)  # "#123" would link to the fork's own issue or pull request
+        elif c == ":" and s.startswith("//", i + 1):
+            toks.append(":" + ZWSP)  # no "scheme://" autolink
+        elif s[i:i + 4].lower() == "www.":
+            toks.append(s[i:i + 3] + ZWSP)  # no "www." autolink
+            i += 2
+        elif s[i:i + 3].upper() == "GH-" and _digit(s[i + 3:i + 4]):
+            toks.append(s[i:i + 2] + ZWSP)  # "GH-1" is a cross reference like "#1"
+            i += 1
         elif c == "&":
-            out.append("&amp;")
+            toks.append("&amp;")
         elif c == "<":
-            out.append("&lt;")
+            toks.append("&lt;")
         elif c == ">":
-            out.append("&gt;")
+            toks.append("&gt;")
         elif c == "@":
-            out.append("@" + ZWSP)
+            toks.append("@" + ZWSP)
         elif c in "\\|`[]*_~":
-            out.append("\\" + c)
+            toks.append("\\" + c)
         else:
-            out.append(c)
-    return "".join(out)
+            toks.append(c)
+        i += 1
+    return toks
+
+
+def esc(text, cap=TITLE_CAP):
+    """Make an untrusted one-line text safe inside a markdown table cell or list item. The cap counts the escaped output."""
+    s = text if isinstance(text, str) else ""
+    chars = []
+    for c in s[:cap * 4]:
+        cat = unicodedata.category(c)
+        if cat == "Cf":
+            continue  # zero-width and bidirectional controls
+        chars.append(" " if ord(c) < 32 or cat in ("Cc", "Zs", "Zl", "Zp") else c)
+    s = re.sub(r" {2,}", " ", "".join(chars)).strip()
+    toks = _tokens(s)
+    if sum(len(t) for t in toks) <= cap:
+        return "".join(toks)
+    kept, size = [], 0
+    for t in toks:
+        if size + len(t) > cap - 3:
+            break
+        kept.append(t)
+        size += len(t)
+    return "".join(kept).rstrip() + "..."
 
 
 def login_text(login):
@@ -119,10 +148,15 @@ def paths_text(paths):
 # ---------------------------------------------------------------- state in the issue body
 
 def state_of(snap):
+    """The stored state: the open pull requests first, then the highest numbers, at most STATE_CAP entries; "top" is the
+    highest number seen (a pull request above it is new; one that is not stored and not above it is too old to track)."""
+    opened = sorted((p for p in snap["prs"] if p["state"] == "open"), key=lambda p: -p["number"])[:STATE_CAP]
+    rest = sorted((p for p in snap["prs"] if p["state"] != "open"), key=lambda p: -p["number"])[:STATE_CAP - len(opened)]
     prs = {}
-    for p in snap["prs"]:
+    for p in opened + rest:
         prs[str(p["number"])] = {"s": p["state"], "d": bool(p["draft"]), "h": p["head_sha"]}
-    return {"v": 1, "head": snap["upstream_head"], "prs": prs}
+    top = max([p["number"] for p in snap["prs"]] or [0])
+    return {"v": 1, "head": snap["upstream_head"], "top": top, "prs": prs}
 
 
 def state_comment(state):
@@ -130,7 +164,9 @@ def state_comment(state):
 
 
 def valid_state(obj):
-    if not isinstance(obj, dict) or set(obj) != {"v", "head", "prs"} or obj["v"] != 1 or type(obj["v"]) is not int:
+    if not isinstance(obj, dict) or set(obj) != {"v", "head", "top", "prs"} or obj["v"] != 1 or type(obj["v"]) is not int:
+        return False
+    if type(obj["top"]) is not int or not 0 <= obj["top"] <= 10 ** 9:
         return False
     if not isinstance(obj["head"], str) or not SHA_RE.match(obj["head"]) or not isinstance(obj["prs"], dict):
         return False
@@ -175,41 +211,78 @@ def mirror_text(mirror):
     return "not computed (%s)" % esc(mirror.get("reason", "no reason given"), 120)
 
 
+def title_text(p):
+    return esc(p["title"]) + (" (draft)" if p["draft"] else "")
+
+
+def touch_cell(p):
+    if p["touches"] is None:
+        return "not computed (%s)" % esc(p.get("touch_note") or "no reason given", 80)
+    return paths_text(p["touches"])
+
+
+def refs_text(snap):
+    refs = snap.get("refs")
+    if not refs:
+        return "no git remote of the checkout is the fork"
+    return "remote `%s`: %s" % (esc(refs["remote"], 40), ", ".join(
+        "`%s` %s" % (b, ("`%s`" % refs["shas"][b][:12]) if refs["shas"].get(b) else "missing")
+        for b in (MIRROR_BRANCH, MAIN_BRANCH, INTEGRATION_BRANCH)))
+
+
 def render_body(snap, upstream=UPSTREAM, fork_name=FORK):
-    """The issue body: generated text, the table of open pull requests, the hidden state."""
+    """The issue body: generated text, the open pull requests in three groups, the hidden state. Rows that do not fit
+    in MAX_BODY are cut and counted; the body never fails for its size."""
     branch = snap["default_branch"] if BRANCH_RE.match(snap["default_branch"]) else "unknown"
     opened = sorted((p for p in snap["prs"] if p["state"] == "open"), key=lambda p: -p["number"])
     drafts = sum(1 for p in opened if p["draft"])
-    lines = [
-        "Generated by `rl/tools/upstream_watch.py --update` (workflow `upstream-watch.yml`). Do not edit: the next run that finds a "
-        "change rewrites this text and adds a comment that lists the change.",
+    mine = [p for p in opened if p["ours"]]
+    hot = [p for p in opened if not p["ours"] and (p["touches"] or (p["touches"] is None and p.get("touch_note")))]
+    hot_ids = {p["number"] for p in hot}
+    rest = [p for p in opened if not p["ours"] and p["number"] not in hot_ids]
+    if snap["overlap_computed"]:
+        overlap_line = ("- Our files = engine paths that `%s` or `%s` changes against `%s` (team paths excluded). Branches read: %s." % (
+            MAIN_BRANCH, INTEGRATION_BRANCH, MIRROR_BRANCH, refs_text(snap)))
+    else:
+        overlap_line = "- Overlap with our files: not computed (%s)." % esc(snap.get("overlap_note", "no reason given"), 160)
+    head = [
+        "Generated by the upstream-watch workflow; do not edit.",
         "",
         "- Upstream: [%s](https://github.com/%s), default branch `%s` at `%s`." % (upstream, upstream, branch, snap["upstream_head"][:12]),
         "- Mirror `%s` of this fork: %s." % (MIRROR_BRANCH, mirror_text(snap["mirror"])),
-        "- Open upstream pull requests: %d (%d draft). Overlap with our files: %s." % (
-            len(opened), drafts, "computed against `%s` and `%s`" % (MAIN_BRANCH, INTEGRATION_BRANCH) if snap["overlap_computed"]
-            else "not computed (%s)" % esc(snap.get("overlap_note", "no reason given"), 160)),
+        "- Open upstream pull requests: %d (%d draft, %d ours)." % (len(opened), drafts, len(mine)),
+        overlap_line,
         "",
-        "| Pull request | Title | Author | Draft | Updated | Ours | Touches our files |",
-        "|---|---|---|---|---|---|---|",
     ]
-    for p in opened:
-        if p["touches"] is None:
-            touch = "not computed"
-        elif p["touches"]:
-            touch = paths_text(p["touches"])
-        else:
-            touch = "no"
-        lines.append("| %s | %s | %s | %s | %s | %s | %s |" % (
-            pr_link(p["number"], upstream), esc(p["title"]), login_text(p["author"]), "yes" if p["draft"] else "no",
-            date_text(p["updated_at"]), "yes" if p["ours"] else "no", touch))
+    tail = ["", state_comment(state_of(snap)), ""]
+    budget = MAX_BODY - len("\n".join(head + tail)) - RESERVE
+    sections = [
+        ("Touch our files (not ours)", ["| Pull request | Title | Author | Our paths |", "|---|---|---|---|"],
+         ["| %s | %s | %s | %s |" % (pr_link(p["number"], upstream), title_text(p), login_text(p["author"]), touch_cell(p)) for p in hot]),
+        ("Ours (opened from this fork)", [],
+         ["- %s %s" % (pr_link(p["number"], upstream), title_text(p)) for p in mine]),
+        ("Others", ["| Pull request | Title | Author |", "|---|---|---|"],
+         ["| %s | %s | %s |" % (pr_link(p["number"], upstream), title_text(p), login_text(p["author"])) for p in rest]),
+    ]
+    out, skipped, full = [], 0, False
+    for title, hdr, rows in sections:
+        listed = []
+        lead = ["### " + title, ""] + hdr
+        for r in rows:
+            cost = len(r) + 1 + (0 if listed else len("\n".join(lead)) + 2)
+            if full or cost > budget:
+                full = True
+                skipped += 1
+                continue
+            budget -= cost
+            listed.append(r)
+        if listed:
+            out += lead + listed + [""]
     if not opened:
-        lines.append("| none | | | | | | |")
-    lines += ["", "Pull requests of this fork into upstream are marked in the column Ours.", "", state_comment(state_of(snap)), ""]
-    body = "\n".join(lines)
-    if len(body) > MAX_BODY:
-        raise WatchError("the generated body has %d characters, more than the %d that are allowed" % (len(body), MAX_BODY))
-    return body
+        out += ["No open upstream pull requests.", ""]
+    if skipped:
+        out += ["and %d more open PRs (not listed)." % skipped, ""]
+    return "\n".join(head + out + tail[1:])
 
 
 def strip_state(body):
@@ -232,9 +305,10 @@ def detect_changes(old, snap, moved_by=None, upstream=UPSTREAM):
         who = "%s (%s, by %s)" % (pr_link(n, upstream), esc(p["title"]), login_text(p["author"]))
         was = old["prs"].get(str(n))
         if was is None:
-            extra = ", draft" if p["draft"] and p["state"] == "open" else ""
-            out.append("New upstream pull request %s, %s%s." % (who, p["state"], extra))
-            continue
+            if n > old["top"]:
+                extra = ", draft" if p["draft"] and p["state"] == "open" else ""
+                out.append("New upstream pull request %s, %s%s." % (who, p["state"], extra))
+            continue  # not above the highest number seen: too old to be tracked
         if was["s"] != p["state"]:
             if p["state"] == "open":
                 out.append("Pull request %s was reopened." % who)
@@ -247,8 +321,14 @@ def detect_changes(old, snap, moved_by=None, upstream=UPSTREAM):
             continue
         if was["d"] and not p["draft"]:
             out.append("Pull request %s was marked ready for review." % who)
-        if was["h"] != p["head_sha"] and p["touches"]:
-            out.append("Pull request %s has new commits and touches our files: %s." % (who, paths_text(p["touches"])))
+        if not was["d"] and p["draft"]:
+            out.append("Pull request %s was converted to draft." % who)
+        if was["h"] != p["head_sha"] and not p["ours"]:
+            if p["touches"]:
+                out.append("Pull request %s has new commits and touches our files: %s." % (who, paths_text(p["touches"])))
+            elif p["touches"] is None and p.get("touch_note"):
+                out.append("Pull request %s has new commits; whether it touches our files could not be computed (%s)." % (
+                    who, esc(p["touch_note"], 80)))
     return out
 
 
@@ -333,9 +413,22 @@ def overlap(changed, ours):
 
 # ---------------------------------------------------------------- the network
 
+class SafeRedirect(urllib.request.HTTPRedirectHandler):
+    """The token must never leave https://api.github.com: any redirect to another host is an error."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        u = urllib.parse.urlsplit(newurl)
+        if u.scheme != "https" or u.hostname != "api.github.com" or u.port not in (None, 443):
+            raise WatchError("refused a redirect away from api.github.com (HTTP %d)" % code)
+        return urllib.request.HTTPRedirectHandler.redirect_request(self, req, fp, code, msg, headers, newurl)
+
+
 class GitHubAPI(object):
     def __init__(self, token=None, base=API, timeout=30):
+        if base != API:
+            raise WatchError("the API base must be %s" % API)
         self.token, self.base, self.timeout = token, base, timeout
+        self.opener = urllib.request.build_opener(SafeRedirect)
 
     def request(self, method, path, params=None, payload=None):
         url = self.base + "/" + path.lstrip("/")
@@ -348,11 +441,12 @@ class GitHubAPI(object):
         if payload is not None:
             data = json.dumps(payload).encode("utf-8")
             headers["Content-Type"] = "application/json"
+        attempts = 3 if method == "GET" else 1  # a write that GitHub did process must not be sent twice
         last = None
-        for attempt in range(3):
+        for attempt in range(attempts):
             req = urllib.request.Request(url, data=data, headers=headers, method=method)
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                with self.opener.open(req, timeout=self.timeout) as resp:
                     raw = resp.read()
                 try:
                     return json.loads(raw.decode("utf-8"))
@@ -360,7 +454,7 @@ class GitHubAPI(object):
                     raise WatchError("%s %s: the answer is not JSON" % (method, path))
             except urllib.error.HTTPError as e:
                 text = e.read().decode("utf-8", "replace")[:200]
-                if e.code in (502, 503, 504) and attempt < 2:
+                if e.code in (502, 503, 504) and attempt < attempts - 1:
                     last = e
                     time.sleep(2 * (attempt + 1))
                     continue
@@ -369,9 +463,9 @@ class GitHubAPI(object):
                 if e.code in (403, 429) and e.headers.get("x-ratelimit-remaining") == "0":
                     raise WatchError("%s %s: rate limit reached; set GITHUB_TOKEN" % (method, path))
                 raise WatchError("%s %s: HTTP %d %s" % (method, path, e.code, text))
-            except (urllib.error.URLError, OSError) as e:
+            except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
                 last = e
-                if attempt < 2:
+                if attempt < attempts - 1:
                     time.sleep(2 * (attempt + 1))
                     continue
                 raise WatchError("%s %s: %s" % (method, path, e))
@@ -477,6 +571,11 @@ def fetch_snapshot(api, repo, upstream=UPSTREAM, fork_name=FORK, remote_name=Non
         if p["state"] != "open":
             continue
         files = paginate(api, "repos/%s/pulls/%d/files" % (upstream, p["number"]))
+        detail = api.get("repos/%s/pulls/%d" % (upstream, p["number"]))
+        total = detail.get("changed_files") if isinstance(detail, dict) else None
+        if type(total) is not int:
+            raise WatchError("pull request %d: changed_files could not be read" % p["number"])
+        complete = total <= MAX_FILES and total == len(files)
         names = []
         for f in files:
             if not isinstance(f, dict) or not isinstance(f.get("filename"), str):
@@ -484,12 +583,17 @@ def fetch_snapshot(api, repo, upstream=UPSTREAM, fork_name=FORK, remote_name=Non
             names.append(f["filename"])
             if isinstance(f.get("previous_filename"), str):
                 names.append(f["previous_filename"])
-        p["touches"] = overlap(names, ours)
-    mirror_sha = resolve_ref(repo, "refs/remotes/%s/%s" % (remote_name, MIRROR_BRANCH)) if remote_name else None
+        p["touches"] = overlap(names, ours) if complete else None
+        if not complete:
+            p["touch_note"] = "more than %d files" % MAX_FILES if total > MAX_FILES else "the file list changed while it was read"
+    shas = {b: resolve_ref(repo, "refs/remotes/%s/%s" % (remote_name, b)) for b in (MIRROR_BRANCH, MAIN_BRANCH, INTEGRATION_BRANCH)} \
+        if remote_name else None
+    mirror_sha = shas[MIRROR_BRANCH] if shas else None
     return {
         "default_branch": branch, "upstream_head": head_sha, "prs": sorted(prs, key=lambda p: p["number"]),
         "mirror": mirror_status(api, upstream, mirror_sha, head_sha),
         "overlap_computed": ours is not None, "overlap_note": note,
+        "refs": {"remote": remote_name, "shas": shas} if shas else None,
     }
 
 
@@ -512,8 +616,16 @@ def find_issue(api, fork_name):
     return min(found, key=lambda i: i["number"]) if found else None
 
 
+def same_text(a, b):
+    norm = lambda t: (t if isinstance(t, str) else "").replace("\r\n", "\n").rstrip()  # noqa: E731
+    return norm(a) == norm(b)
+
+
 def update_issue(api, snap, fork_name=FORK, upstream=UPSTREAM, say=print):
-    """Create or update the issue from a complete snapshot. Returns the list of reported changes."""
+    """Create or update the issue from a complete snapshot. Returns the list of reported changes.
+    A change that detect_changes lists: one comment, then the body. No such change: the body is still refreshed silently
+    when the generated text differs from the stored one (mirror, titles, paths, stored state), without a comment.
+    A closed issue is reopened by the body write."""
     body = render_body(snap, upstream, fork_name)
     issue = find_issue(api, fork_name)
     if issue is None:
@@ -521,9 +633,14 @@ def update_issue(api, snap, fork_name=FORK, upstream=UPSTREAM, say=print):
         say("created the issue %s; no comment on a first run" % (made.get("html_url") if isinstance(made, dict) else "?"))
         return []
     number = issue["number"]
+    closed = issue.get("state") == "closed"
+    payload = {"body": body}
+    if closed:
+        payload.update({"state": "open", "state_reason": "reopened"})
+    path = "repos/%s/issues/%d" % (fork_name, number)
     old = parse_state(issue.get("body"))
     if old is None:
-        api.patch("repos/%s/issues/%d" % (fork_name, number), {"body": body})
+        api.patch(path, payload)
         say("the issue had no valid state: body written, no comment")
         return []
     moved = None
@@ -534,14 +651,17 @@ def update_issue(api, snap, fork_name=FORK, upstream=UPSTREAM, say=print):
         except (NotFound, KeyError):
             moved = None
     changes = detect_changes(old, snap, moved, upstream)
-    if not changes:
+    if changes:
+        # The comment first: when the body write fails afterwards, the next run reports the same changes again (a repeat)
+        # instead of losing them.
+        api.post(path + "/comments", {"body": comment_body(changes)})
+        api.patch(path, payload)
+        say("%d change(s) reported; body rewritten" % len(changes))
+    elif closed or not same_text(body, issue.get("body")):
+        api.patch(path, payload)
+        say("no reported change; body refreshed%s" % ("; the closed issue was reopened" if closed else ""))
+    else:
         say("no change: nothing written")
-        return []
-    # The comment first: when the body write fails afterwards, the next run reports the same changes again (a repeat)
-    # instead of losing them.
-    api.post("repos/%s/issues/%d/comments" % (fork_name, number), {"body": comment_body(changes)})
-    api.patch("repos/%s/issues/%d" % (fork_name, number), {"body": body})
-    say("%d change(s) reported; body rewritten" % len(changes))
     return changes
 
 

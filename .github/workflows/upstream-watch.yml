@@ -1,9 +1,6 @@
 name: upstream-watch
 
-# Fork only. Once a day, and on demand: rl/tools/upstream_watch.py --update reads the upstream repository (read only) and keeps the
-# issue "Upstream watch" of this fork current: one comment per run that found a change, the body regenerated. Nothing here is
-# written to upstream. The issue is created by the first run; the fork needs issues enabled (a repository setting).
-# GitHub stops scheduled workflows of a repository with no activity for 60 days; a run by hand (workflow_dispatch) starts them again.
+# Fork only; see rl/README.md, Upstream watch.
 on:
   schedule:
     - cron: "17 15 * * *"

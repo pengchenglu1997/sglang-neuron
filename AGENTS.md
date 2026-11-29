@@ -16,7 +16,7 @@ git fetch --multiple origin upstream && bash rl/tools/fork_state.sh     # branch
 If the two logins of the first line are the same, you act as the lead: GitHub rejects none of your pushes, so every push, pull request
 and upstream action still waits for the lead's yes typed in this session. `.claude/settings.json` and its hook (the same files as in the hub) ask the human before a gh write outside the team's repositories, a `git push` to sgl-project or to a remote that cannot be read, and cloud launches (a push to the team's own remotes does not ask); the hook is a seat belt, not the rule; a prompt is not the yes. CPU tests (`tests/cpu`,
 `tests/**/selftest_*.py`) need Python 3.11+ with torch (CPU build), safetensors and pytest; installing them is a download: ask first.
-State is read, never written here. A command and a document that disagree: on a fact the command wins; on a permission the stricter applies.
+The hub's ledger is read, never written here. A command and a document that disagree: on a fact the command wins; on a permission the stricter applies.
 
 ## 1 Route by intent
 | Intent | Read | Run | Stop and ask |
@@ -52,7 +52,7 @@ and merges with a merge commit. Name the label you ask for in the body; never pa
   copy `rl/tools/selftest_template.py` to `tests/<area>/selftest_<topic>.py`, delete its header, replace its failing placeholder check. Without one the script exits 3 (not READY) and the
   human records the manual check in the upstream decision instead. Exit 2 "cannot run tests: needs <module>" is a missing
   dependency (section 0), not a failing test. The same head is merged into `main` and sent upstream; never cherry-pick it to another name.
-- What is new upstream (pull requests, which of them touch our files): the issue "Upstream watch" of this fork, or `python rl/tools/upstream_watch.py --print`.
+- New upstream pull requests: `git fetch` the fork remote, then `GITHUB_TOKEN=$(gh auth token) python rl/tools/upstream_watch.py --print` (the issue "Upstream watch" shows the same once the lead enables issues). When one touches our files, read its diff against our branch and tell the lead; if our branch needs a rebase on `upstream-main`, ask the lead; comment on nothing upstream without the lead's yes (section 7).
 - Evidence links in an upstream text: `https://github.com/pengchenglu1997/sglang-neuron/tree/<sha>/rl/data/...`. `gh pr create`
   defaults to the upstream repository: for a team pull request always pass `-R pengchenglu1997/sglang-neuron`.
 - Every upstream action (a head pushed, a pull request opened or made ready, a comment, a body edit) needs the lead's yes
