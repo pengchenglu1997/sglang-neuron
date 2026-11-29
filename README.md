@@ -57,7 +57,7 @@ Requirements (from [upstream's README](https://github.com/sgl-project/sglang-neu
 git clone https://github.com/pengchenglu1997/sglang-neuron.git && cd sglang-neuron && REPO=$PWD
 W=$HOME/w && mkdir -p $W/models
 # 1. the fork's changed engine files at the measured commit, as a folder to mount (no Trainium needed)
-python3 rl/make_patch_dir.py --ref 9857f66 --out $W/patch_9857f66   # last line: "make_patch_dir: 7 files, ..."
+python3 rl/make_patch_dir.py --ref 9857f66 --out $W/patch_9857f66   # prints "make_patch_dir: 7 files, ..."
 (cd $W/patch_9857f66 && sha256sum -c $REPO/rl/data/2026-11-26_trn2/lm_head/patch_sha256.txt)   # 7 lines, each OK
 # 2. the released image and the model (the download runs as root inside the container)
 IMAGE=public.ecr.aws/neuron/pytorch-inference-sglang-neuron:v0.1.0-neuron-py314-sdk-2.33.0-ubuntu26.04
