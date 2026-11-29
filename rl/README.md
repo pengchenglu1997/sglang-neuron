@@ -61,7 +61,7 @@ Corrections to frozen session READMEs (the file stays byte-identical; the correc
 The workflow `upstream-watch.yml` runs `rl/tools/upstream_watch.py --update` once a day. It only reads the upstream repository and
 keeps the issue "Upstream watch" of this fork current. The body lists the open upstream pull requests in three groups: those that
 touch our files (not ours), ours, and the others, and shows how far `upstream-main` is behind. Our files are the engine paths that
-`main` or `integration` changes against `upstream-main` (team paths excluded). A run that finds a change (new, merged, closed,
+`main` changes against `upstream-main` (team paths and documents, `docs/` and `*.md`, excluded; `integration` is not counted, it also carries other authors' upstream pull requests). A run that finds a change (new, merged, closed,
 reopened, ready or draft pull request, new commits on one that touches our files, upstream moved) adds one comment that says so;
 any other difference in the generated text rewrites the body without a comment. A closed issue is reopened by the next write.
 What to do when a pull request touches our files: AGENTS.md section 4.
