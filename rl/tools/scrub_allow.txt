@@ -40,3 +40,5 @@ rl/data/2026-11-26_trn2/scrub_check.py	price	the imported 2026-11-26 scrubber is
 rl/selftest_cache_record.py	windows-path	container mount specs in test strings, not a drive letter	p:/
 rl/selftest_cache_record.py	windows-path	container mount specs in test strings, not a drive letter	a:/
 rl/selftest_launcher_env.py	windows-path	a comment that names the Git Bash path form of a drive on purpose; no local path of ours	C:/
+rl/tools/tests/test_seatbelt.py	email	a test input of the seat belt tests: an ssh style remote address in a git push command line the hook must ask about; no mail address or login	git@github.com
+rl/tools/tests/test_seatbelt.py	user-at-host	a test input of the seat belt tests: an ssh style remote address in a git push command line the hook must ask about; no mail address or login	git@

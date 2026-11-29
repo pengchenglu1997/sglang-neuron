@@ -1,5 +1,8 @@
 # rl/: team tooling for RL post-training on Trainium2
 
+New here to check a number: start at [`REPRODUCE.md`](REPRODUCE.md) (one number, step by step) and the README of a
+session folder under [`data/`](data/) (what ran, which files hold what).
+
 This folder is team tooling. It is not part of sglang-neuron and never travels upstream (`rl/tools/upstream_ready.sh`
 fails a branch that carries it). It holds the scripts that measure the engine changes of this fork, the raw files they
 wrote, and the checks that keep the public text honest. Paths below are relative to this folder; scripts sit at the top
@@ -65,6 +68,22 @@ python rl/tools/check_tables.py
 `rl/selftest_*.py` and the unittest run are what the required CI check F9 runs. The tests that need a checkout of
 another project (`62_lazy_delta_test.py`, `66_pull_weights_shim_test.py`) are not in that loop; their headers say how
 to point them at it.
+
+## Branches, and the tables of the top-level README
+
+The rules are in [`AGENTS.md`](../AGENTS.md) section 3; in short:
+
+| Branch | What it holds | Who writes to it |
+|---|---|---|
+| `main` | Upstream, our changes that ran on Trainium2, and the team paths. Engine work that did not run on a device starts on `integration`. | Pull request: no label for team paths only, `hardware-verified` for an engine change |
+| `integration` | `main`, plus changes that did not run on hardware, plus upstream pull requests we carry | Pull request labelled `cpu-only` (did not run on a device) or `hardware-verified`; team paths change only as a sync from `main` |
+| `upstream-main` | Upstream `main`, unchanged; moved by hand | Nobody; it is a copy |
+| `feat/*`, `fix/*` | One piece of work each; a branch for upstream starts from `upstream-main` | Whoever claimed the work |
+
+The README's summary compares the fork with switches off for Qwen3-0.6B (`q06_off`) and the released image for Qwen3-8B
+(`q8_rel`); the pairs are in [`best_summary.tsv`](best_summary.tsv), the switch-by-switch rows in
+[`best_steps.tsv`](best_steps.tsv), both rendered by `python rl/tools/best.py --write README.md`. Tasks, the results
+ledger and plans are in the team hub (private, team members only), linked from `AGENTS.md`.
 
 ## License
 
