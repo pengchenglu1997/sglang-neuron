@@ -48,12 +48,30 @@ Corrections to frozen session READMEs (the file stays byte-identical; the correc
 | `python rl/tools/best.py` | the headline numbers with tier and baseline; `--check` reads every file |
 | `python rl/tools/switches.py` | the environment variables this fork's engine changes add, read from the code |
 | `bash rl/tools/fork_state.sh` | branches, open pull requests, our upstream pull requests and issues, what main has that integration lacks |
+| `python rl/tools/upstream_watch.py --print` | the open upstream pull requests and which of them touch paths our engine work changes; how far `upstream-main` is behind (see Upstream watch below) |
 | `bash rl/tools/upstream_ready.sh <branch>` | whether a branch carries only engine paths and its CPU tests pass; "no test found" and "cannot run tests" (a missing module) have exit statuses of their own (its header) |
 | `rl/tools/selftest_template.py` | the CPU selftest a change for upstream copies to `tests/<area>/selftest_<topic>.py` |
 | `python rl/tools/rewrite_links.py` | the links that still point into the former run repository (dry run) |
 | `python rl/tools/migration/numbers_moved.py --base origin/main` | every numeral a documentation change removed from `README.md` and `docs/rl/`, and the line of `rl/` that holds it now |
 | `python rl/tools/migration/integration_lines.py` | the lines `docs/rl/` has only on `integration`, and whether each is on `main` now |
 | `python rl/tools/scrub_check.py <paths>` | machine, account and name leaks, before every push |
+
+### Upstream watch
+
+The workflow `upstream-watch.yml` runs `rl/tools/upstream_watch.py --update` once a day. It only reads the upstream repository and
+keeps the issue "Upstream watch" of this fork current. The body lists the open upstream pull requests in three groups: those that
+touch our files (not ours), ours, and the others, and shows how far `upstream-main` is behind. Our files are the engine paths that
+`main` or `integration` changes against `upstream-main` (team paths excluded). A run that finds a change (new, merged, closed,
+reopened, ready or draft pull request, new commits on one that touches our files, upstream moved) adds one comment that says so;
+any other difference in the generated text rewrites the body without a comment. A closed issue is reopened by the next write.
+What to do when a pull request touches our files: AGENTS.md section 4.
+
+By hand, for everyone: `git fetch` the fork remote, then `GITHUB_TOKEN=$(gh auth token) python rl/tools/upstream_watch.py --print`.
+It writes nothing; "our files" and the mirror come from the local copies of `upstream-main`, `main` and `integration`, whose
+shas the report prints. Running the workflow (`gh workflow run upstream-watch.yml -R pengchenglu1997/sglang-neuron`) is the lead's
+step and writes the issue and a comment. Two conditions outside the code: GitHub stops scheduled workflows of a repository with no
+activity for 60 days (a run by hand starts them again), and the first run creates the issue, so issues must be enabled on the fork
+(a repository setting the lead turns on); until then the run fails with an error.
 
 ## Selftests
 
