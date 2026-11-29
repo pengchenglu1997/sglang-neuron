@@ -33,7 +33,7 @@ Latency and per-request speed: every cell, with time to first token, is in `rl/d
 **Confidence.** Tier `screen`: one session, two passes on one server start per row, other jobs running on other chips
 of the same machine. A gap under 10 percent (a provisional threshold, [rl/METHOD.md](rl/METHOD.md) section 1) is "not distinguished".
 
-**Correctness** (temperature 0, 20 fixed prompts, one run each; [docs/rl/RESULTS.md](docs/rl/RESULTS.md) sections 8.5 and 9):
+**Correctness** (20 fixed prompts at temperature 0 unless a line says otherwise; one run each; [docs/rl/RESULTS.md](docs/rl/RESULTS.md) sections 8.5 and 9):
 - LM head switch off against on, both with the kernel: the same tokens on 20 of 20 prompts, on both models.
 - Sampler kernel (2026-11-24 build, branch `feat/sampler-kernel`): the same tokens as the released `greedy` sampler on
   Qwen3-0.6B, 20 of 20, and as the released `temperature` sampler on 17 of 20 (those two released samplers differ on the
@@ -50,7 +50,7 @@ Requirements (from [upstream's README](https://github.com/sgl-project/sglang-neu
   Qwen3-0.6B and Qwen3-8B starts below were not refused. If yours is, retry with the released image (recipe below): a
   refusal there too comes from the plugin, not from this fork's files.
 - Disk: Qwen3-0.6B is 1.5 GB and Qwen3-8B 16 GB on disk; preparing the session (the image, both models and the benchmark
-  client) took the used disk from 33 GB to 88 GB (`rl/data/2026-11-26_trn2/serving/driver_logs/s4_prep.log`). Compile caches come on top.
+  client) took the used disk from 33 GB to 88 GB (33 GB in `rl/data/2026-11-26_trn2/serving/driver_logs/s4_prep.log`, 88 GB at the start of the next phase in `s4_phaseA.log` beside it). Compile caches come on top.
 
 ```bash
 # 0. a full clone (a --depth or --single-branch clone lacks the commit of step 1)
