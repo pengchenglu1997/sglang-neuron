@@ -221,7 +221,7 @@ cannot read the checkout, the copy in the tests folder is used.
 Hardware scripts, `tests/rlkit_sampler/hardware/`: `82_sampler_kernel_hw.py` (three servers: released temperature,
 kernel, released greedy; checks and benchmarks; Qwen3-0.6B), `83_sampler_check2.py` (the second correctness check, with
 controls), `84_sampler_kernel_8b.py` (the same as 82 on Qwen3-8B). They are not self-contained. They import the launcher
-kit of the companion repository, [pengchenglu1997/trainium-sglang-rl](https://github.com/pengchenglu1997/trainium-sglang-rl)
+kit of the team tooling, kept outside the engine tree
 (`81_opt_sweep.py`, `server_ctl.py`, `rl_common.py`, `rollout_client.py`, `backends.json`, `srv_sglang_neuron.sh`,
 `22b_llmbench_grid.sh`, and the scripts these call), which is not copied here. Put them in that kit's folder, with the two
 changed package files under `patches/sglang_neuron_v0.1.0_sampler_kernel/` (`sampling.py`, `rlkit_sampler_kernel.py`,
