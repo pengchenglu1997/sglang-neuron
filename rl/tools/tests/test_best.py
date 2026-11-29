@@ -204,12 +204,12 @@ class BestTest(unittest.TestCase):
         self.summary(("M", "k_a", "k_c", "switches off", "k_b"))
         code, out = self.run_main("--summary")
         self.assertEqual(code, 0, out)
-        self.assertIn("| M | 3,337.3 / 3,326.7 | 3,300.0 (switches off) | 2,378.2 / 2,376.0 | screen |", out)
+        self.assertNotIn("| M |", out)   # the pass values are not repeated in the summary
         # one line per model: the means, then fork/without (inside the band), fork/vllm, without/vllm, and the tier
         self.assertIn("- **M**: 3,300.0 tok/s (switches off) -> 3,332.0 tok/s (this fork, switches on): within 10 "
                       "percent, not distinguished at screen tier. vllm-neuron: 2,377.1 tok/s; switches on against it: "
                       "1.40x; switches off against it: 1.39x. Tier screen.", out)
-        self.assertIn("pass 1 / pass 2, tok/s at concurrency 32", out)
+        self.assertIn("Each figure: tok/s at concurrency 32, the mean of the passes", out)
         self.assertNotIn("1.01", out)
         self.assertNotIn("%", out)
 
@@ -220,7 +220,6 @@ class BestTest(unittest.TestCase):
         self.summary(("M", "k_a", "k_c", "off", "k_b"))
         out = self.run_main("--summary")[1]
         self.assertIn("Tier paired(7) / screen.", out)
-        self.assertIn("| paired(7) / screen |", out)
 
     def test_summary_gives_no_ratio_at_paired_tier(self):
         self.tsv(("k_a", "kernel on", "M", "s/a_p1.csv;s/a_p2.csv", SEL, "-", "paired(7)"),
