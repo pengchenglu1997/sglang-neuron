@@ -1,8 +1,8 @@
 # sglang-neuron fork: opt-in speed-ups for Qwen3 serving on Trainium2
 
-A fork of [sgl-project/sglang-neuron](https://github.com/sgl-project/sglang-neuron), the SGLang plugin for AWS Trainium. It adds two switches, both off until
-you turn them on. Measured on one Trainium2 chip, they made Qwen3-0.6B serving faster; on Qwen3-8B their gain was under 10 percent, too small to distinguish here.
-For the plugin itself, read [upstream's README](https://github.com/sgl-project/sglang-neuron#readme); the measured files are based on upstream commit `4e24326`.
+A fork of [sgl-project/sglang-neuron](https://github.com/sgl-project/sglang-neuron), the SGLang plugin for AWS Trainium. It adds two switches, both off
+until you turn them on. Measured on one Trainium2 chip, they made Qwen3-0.6B serving faster; on Qwen3-8B their gain was under 10 percent, too small to distinguish
+here. For the plugin itself (install, models, flags), see [upstream's README](https://github.com/sgl-project/sglang-neuron#readme). Base: upstream `4e24326` (2026-11-12).
 
 ## What you get
 
@@ -22,20 +22,21 @@ Table cells: pass 1 / pass 2, tok/s at concurrency 32; the lines above use the m
 <!-- best-summary:end -->
 
 Setting of every cell: one chip of a trn2.48xlarge, tensor parallel 4, prompt 1,024 tokens, 256 output tokens, 64 requests at concurrency 32,
-temperature 0; [vllm-neuron](https://github.com/vllm-project/vllm-neuron) 0.29.0.1.2.0. Every SGLang-Neuron server ran the `temperature` sampler
-(upstream's docs use `greedy`; expect a smaller gain with it, [RESULTS.md](docs/rl/RESULTS.md) section 8.5) with the launch flags of step 3.
+temperature 0; [vllm-neuron](https://github.com/vllm-project/vllm-neuron) 0.29.0.1.2.0. Every SGLang-Neuron server, the baselines included, ran the `temperature`
+sampler (upstream's docs use `greedy`; expect a smaller gain with it, [RESULTS.md](docs/rl/RESULTS.md) section 8.5) with the launch flags of step 3.
 
-**Confidence.** Tier `screen`: one session, two passes, shared machine; gaps under 10 percent are not distinguished.
+**Confidence.** Tier `screen`: one session, two passes, shared machine; gaps under 10 percent (a provisional threshold) are not distinguished.
 
-**Correctness** (20 fixed prompts, temperature 0, one run each; [RESULTS.md](docs/rl/RESULTS.md) sections 8.5 and 9). LM head switch off against on, both with the
-kernel: the same tokens on 20 of 20 prompts, both models. Sampler kernel: sampled outputs differ from the released sampler's (with fixed seeds at temperature 0.8,
-44 of 60 sequences equal). At temperature 0 it equals the released greedy sampler on Qwen3-0.6B and the released temperature sampler on Qwen3-8B, 20 of 20 each.
+**Correctness** (20 fixed prompts at temperature 0 unless said otherwise, one run each; [RESULTS.md](docs/rl/RESULTS.md) sections 8.5 and 9). LM head switch off
+against on, both with the kernel: the same tokens on 20 of 20 prompts, both models. Sampler kernel: sampled outputs differ from the released sampler's (with fixed
+seeds at temperature 0.8, 44 of 60 sequences equal). At temperature 0 it equals the released greedy sampler on Qwen3-0.6B and the released temperature sampler on
+Qwen3-8B, 20 of 20 each.
 
 ## Use it
 
 - Requirements ([upstream's list](https://github.com/sgl-project/sglang-neuron#requirements)): a trn2.48xlarge with the Neuron DLAMI, Docker, `python3`, git and
   driver `aws-neuronx-dkms` 2.31.7 or later. Upstream validates its LLMs on Trn3 only, so the plugin may refuse a start on trn2 (the measured session was
-  not refused). Disk: about 55 GB more used for the image, both models and the benchmark client (33 GB to 88 GB, `rl/data/2026-11-26_trn2/serving/driver_logs/`
+  not refused). Disk: the image, both models and the benchmark client took the used disk from 33 GB to 88 GB (`rl/data/2026-11-26_trn2/serving/driver_logs/`
   `s4_prep.log` and `s4_phaseA.log`); this quick start downloads only Qwen3-0.6B; compile caches come on top.
 
 ```bash
@@ -55,7 +56,7 @@ export MODELS_ROOT=$W/models SGL_CORES=0-3 SGL_SAMPLER=temperature
 export SGL_EXTRA="--context-length 4096 --chunked-prefill-size 2048 --max-running-requests 32 --max-total-tokens 131072 --cuda-graph-bs-decode 1 8 32"
 SGL_PATCH_DIR=$W/patch_9857f66 SGL_CACHE=$W/cache_fork_q06 SGL_ENV="RLKIT_SAMPLER_KERNEL=1 SGLANG_NEURON_LM_HEAD_PRETRANSPOSED=1" \
   bash rl/srv_sglang_neuron.sh start $W/models/Qwen3-0.6B 30000 sgn_q06
-# 4. wait for it (cold compile took 2,770 s once, warm start 159 to 355 s); stop waiting if the container exited
+# 4. wait for it (in the session: cold cache 556.6 to 606.4 s for this model, warm 159 to 355 s); stop waiting if the container exited
 until curl -sf http://127.0.0.1:30000/health >/dev/null; do
   [ "$(bash rl/srv_sglang_neuron.sh alive sgn_q06)" = true ] || { echo exited; bash rl/srv_sglang_neuron.sh logs sgn_q06 | tail -50; break; }
   echo waiting; sleep 10   # progress: bash rl/srv_sglang_neuron.sh logs sgn_q06 | tail
@@ -64,14 +65,14 @@ done
 curl -s http://127.0.0.1:30000/v1/models                         # the session served "/models/Qwen3-0.6B"
 curl -s http://127.0.0.1:30000/v1/completions -H 'Content-Type: application/json' -d '{"model": "/models/Qwen3-0.6B",
   "prompt": "Question: Is Paris the capital of France? Answer yes or no.\nAnswer:", "max_tokens": 16, "temperature": 0}'   # expect " Yes"
-bash rl/srv_sglang_neuron.sh logs sgn_q06 | grep -c "sampler by the kernel"   # 4 (one per rank), expected, unverified
+bash rl/srv_sglang_neuron.sh logs sgn_q06 | grep -c "sampler by the kernel"   # 4 (one per rank) with the kernel on
 docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' sgn_q06 | grep -E 'RLKIT|LM_HEAD'
 bash rl/srv_sglang_neuron.sh stop sgn_q06
 ```
 
 - The LM head switch prints no log line: the `docker inspect` line is the only check that it was passed; a benchmark that lands on the
   "switches off" row did not get the switches.
-- The first start compiles. Steps 1 and 5 as typed were not run on hardware: the session's patch folder was copied by hand, and a folder from step 1 was never started
+- The first start compiles. Not run on hardware as typed: a folder made by step 1 was never started (the session's was copied by hand), nor were step 5's commands
   ([rl/REPRODUCE.md](rl/REPRODUCE.md) says what ran). To get the tok/s numbers, stop `sgn_q06` and follow REPRODUCE.md steps 1-4 (it starts its own server
   and needs the benchmark client). Other recipes (Qwen3-8B, switches off, released image), timings and switch details are there too.
 
@@ -99,8 +100,7 @@ Each is an environment variable passed in `SGL_ENV`, default off. One switch at 
 ## Check a number, contribute
 
 Numbers: [rl/REPRODUCE.md](rl/REPRODUCE.md) and [RESULTS.md](docs/rl/RESULTS.md) section 9. Contributing: [AGENTS.md](AGENTS.md); more: [rl/README.md](rl/README.md).
-Upstream status: `bash rl/tools/fork_state.sh`.
-Variables (generated by `switches.py`):
+Upstream status: `bash rl/tools/fork_state.sh`. Variables (generated by `switches.py`):
 
 <!-- switches:begin generated by rl/tools/switches.py from the code; do not edit -->
 | Variable | Default | On by default | Purpose | Branch |

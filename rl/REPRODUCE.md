@@ -121,5 +121,15 @@ All of them replace step 3 of the quick start; steps 4 and 5 stay the same excep
   samplers differ from each other on 3 of 20 prompts, so the kernel matches the released temperature sampler on 17 of 20 there;
   that is not a kernel defect.
 - LM head: "helped on Qwen3-0.6B" is the concurrency-32 result, with the kernel on.
-- Cold start: in the session one cold compile took 2,770 s ([docs/rl/RESULTS.md](../docs/rl/RESULTS.md) section 9); a warm start 159 to 355 s.
+- Start-up: with an empty compile cache the Qwen3-0.6B servers were ready in 556.6 to 606.4 s and the Qwen3-8B servers in
+  828.1 to 833.1 s, several servers compiling at once ([docs/rl/RESULTS.md](../docs/rl/RESULTS.md) section 9, tier once); a warm start took 159 to 355 s.
+- Sampler: every SGLang-Neuron server, the baselines included, ran the `temperature` sampler (`SGLANG_NEURON_SAMPLER=temperature`).
+  On 2026-11-24 the released `greedy` sampler and the sampler kernel were not distinguished at concurrency 32
+  ([docs/rl/RESULTS.md](../docs/rl/RESULTS.md) section 8.5), so with `greedy` expect a smaller gain. The correctness results of the
+  sampler kernel are those of its 2026-11-24 build, branch `feat/sampler-kernel`.
+- Confidence: tier `screen` is one session, two passes on one server start per row, other jobs running on other chips of the
+  same machine. The 10 percent band is a provisional threshold ([METHOD.md](METHOD.md) section 1).
+- One more check for step 5, that the 7 patch files are mounted (not run as typed, like the rest of step 5):
+  `docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' sgn_q06 | grep -c sglang_neuron/`
+- [vllm-neuron](https://github.com/vllm-project/vllm-neuron) is the vLLM plugin for Trainium.
 - `main` also carries a compile-cache stamp fix with no switch ([docs/rl/RESULTS.md](../docs/rl/RESULTS.md) section 8.2).
