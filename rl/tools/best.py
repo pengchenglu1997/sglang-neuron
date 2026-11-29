@@ -4,8 +4,8 @@
     best.py                       print the table (markdown)
     best.py --block               print the table between the two marker lines
     best.py --json                one JSON object per row (key, label, model, values, files, baseline, tier)
-    best.py --summary             print the short summary table (markdown), from rl/best_summary.tsv
-    best.py --summary-block       print the summary table between its two marker lines
+    best.py --summary             print the short summary (markdown), from rl/best_summary.tsv
+    best.py --summary-block       print the summary between its two marker lines
     best.py --steps               print the switch-by-switch table (markdown), from rl/best_steps.tsv
     best.py --steps-block         print the switch-by-switch table between its two marker lines
     best.py --check [FILE ...]    F5: every row is sound; each block a FILE holds (full, summary or steps) equals the rendering
@@ -29,8 +29,8 @@ The summary (for a first reader): rl/best_summary.tsv, optional, columns (tab se
   model, fork, without, without_label, vllm: three keys of rl/best.tsv and a short name of the "without" row.
 A summary row is sound when its three keys exist, each of those rows has the summary's model and the selector of the
 fork row, and without_label is not empty and cites no hub id. The summary is one line per model (the three means and
-three ratios: fork over without, fork over vllm, without over vllm) and a table of the pass values with the tier of
-each model's rows. A ratio (a mean over the other row's mean, two decimals) is shown only where rl/METHOD.md section 1
+three ratios: fork over without, fork over vllm, without over vllm, with the tier of the model's rows) and one
+closing line; the pass values are not repeated here, the full table and the steps table hold them. A ratio (a mean over the other row's mean, two decimals) is shown only where rl/METHOD.md section 1
 allows a claim: both rows at tier screen and the ratio at least 1.10 or at most 0.90 (SCREEN_MIN_DIFF); inside that
 band it says "within 10 percent, not distinguished at screen tier". A row at tier paired(n) gets no ratio from this
 tool: its verdict is the median of the per-pair deltas, which these files do not hold; it says "paired tier: see the
@@ -366,16 +366,9 @@ def render_summary(rows, summary):
                        wl, ratio_text(w, v), tier_text(f, w, v)))
     m = metric_of(by[summary[0]["fork"]]) if summary else "output_token_throughput_tps"
     first = by[summary[0]["fork"]] if summary else None
-    out.append("")
-    out.append("| Model | This fork, switches on | Switches off, or released image | vllm-neuron | Tier |")
-    out.append("|---|---|---|---|---|")
-    for s in summary:
-        f, w, v = by[s["fork"]], by[s["without"]], by[s["vllm"]]
-        out.append("| %s | %s | %s (%s) | %s | %s |" % (
-            s["model"], pass_text(f), pass_text(w), s["without_label"], pass_text(v), tier_text(f, w, v)))
     if first is not None:
         out.append("")
-        out.append("Table cells: pass 1 / pass 2, %s at %s; the lines above use the mean of the two passes." % (
+        out.append("Each figure: %s at %s, the mean of the passes; the value of each pass is in the full table." % (
             UNITS[m][0], cond_text(first)))
     return "\n".join(out)
 
