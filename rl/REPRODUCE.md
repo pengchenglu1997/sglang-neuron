@@ -83,7 +83,7 @@ These notes belong to the five-step quick start in the [top-level README](../REA
   flags (as recorded in its `76_serve_*.jsonl` files). Not run as typed here: its patch folder was copied by hand (a folder
   from step 1 holds the same files by `sha256sum`, but was never started), and step 5's commands were not run. Nothing was
   rerun since. Building the plugin from this fork's source, as upstream's README describes, was not tried on hardware.
-- Measure the table yourself: steps 2 and 3 above prepare the benchmark client (llmbench at the commit pinned in
+- Measure the table yourself: this file's own steps 2 and 3 (not the README's) prepare the benchmark client (llmbench at the commit pinned in
   `rl/s4_prep.sh`) and run it. Once the server was ready, each pass took about 75 s on Qwen3-0.6B and 198 s on Qwen3-8B;
   preparing took 8 minutes (`s4_prep.log`). Latency and time to first token: every cell is in `rl/data/2026-11-26_trn2/tables.txt`.
 - A start whose benchmark lands on the "switches off" row of the table did not get the switches (see "Where the output lands" above).
@@ -96,9 +96,14 @@ All of them replace step 3 of the quick start; steps 4 and 5 stay the same excep
 - Released image: step 3 with no `SGL_PATCH_DIR` and no `SGL_ENV`, and `SGL_CACHE=$W/cache_rel_q06`. Keep one cache for the
   fork's files and another for the released image: a cache records the digest of the kernel sources that built it and
   refuses other sources. The measured runs used one cache per server.
-- Qwen3-8B: download `Qwen/Qwen3-8B` in step 2, then start with its own script, folder, cache and name:
-  `SGL_SCRIPT=/opt/sglang-neuron/examples/qwen3_8b/run_server.sh SGL_PATCH_DIR=$W/patch_9857f66 SGL_CACHE=$W/cache_fork_q8 SGL_ENV="RLKIT_SAMPLER_KERNEL=1 SGLANG_NEURON_LM_HEAD_PRETRANSPOSED=1" bash rl/srv_sglang_neuron.sh start $W/models/Qwen3-8B 30000 sgn_q8`,
-  and use `sgn_q8` and `/models/Qwen3-8B` in steps 4 and 5.
+- Qwen3-8B: repeat the README step 2 `hf download` with `Qwen/Qwen3-8B` (and `/models/Qwen3-8B`), then start with its own script, folder, cache and name
+  (the `W`, `SGL_CORES` and other variables of README step 3 as there):
+  ```bash
+  SGL_SCRIPT=/opt/sglang-neuron/examples/qwen3_8b/run_server.sh SGL_PATCH_DIR=$W/patch_9857f66 SGL_CACHE=$W/cache_fork_q8 \
+    SGL_ENV="RLKIT_SAMPLER_KERNEL=1 SGLANG_NEURON_LM_HEAD_PRETRANSPOSED=1" \
+    bash rl/srv_sglang_neuron.sh start $W/models/Qwen3-8B 30000 sgn_q8
+  ```
+  Use `sgn_q8` and `/models/Qwen3-8B` in steps 4 and 5.
 
 ## Switch details
 
@@ -109,6 +114,12 @@ All of them replace step 3 of the quick start; steps 4 and 5 stay the same excep
 - Pre-transposed LM head: values other than 0 and 1 are refused. Qwen3-8B does not tie its embeddings, so only the layout
   changes there; the extra vocabulary shard of a tied model (Qwen3-0.6B) is not measured.
 - Correctness, full wording: [docs/rl/RESULTS.md](../docs/rl/RESULTS.md) sections 8.5 and 9 (LM head off against on, both with the
-  kernel: the same tokens on 20 of 20 prompts on both models; kernel against the released samplers; the 44 of 60 sequences at
-  temperature 0.8, cause of the other 16 not examined).
+  kernel: the same tokens on 20 of 20 prompts on both models; the 44 of 60 sequences at temperature 0.8 with fixed request seeds,
+  cause of the other 16 not examined).
+- Kernel against the released samplers, temperature 0, 20 prompts: the kernel equals the released greedy sampler on 20 of 20
+  (Qwen3-0.6B) and the released temperature sampler on 20 of 20 (Qwen3-8B). On Qwen3-0.6B the released temperature and greedy
+  samplers differ from each other on 3 of 20 prompts, so the kernel matches the released temperature sampler on 17 of 20 there;
+  that is not a kernel defect.
+- LM head: "helped on Qwen3-0.6B" is the concurrency-32 result, with the kernel on.
+- Cold start: in the session one cold compile took 2,770 s ([docs/rl/RESULTS.md](../docs/rl/RESULTS.md) section 9); a warm start 159 to 355 s.
 - `main` also carries a compile-cache stamp fix with no switch ([docs/rl/RESULTS.md](../docs/rl/RESULTS.md) section 8.2).
