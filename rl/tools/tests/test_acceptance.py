@@ -462,7 +462,10 @@ class TextFixes(unittest.TestCase):
         self.assertNotIn("A rejected push to `origin` (expected", t)
 
     def test_readme_branch_table_agrees_with_agents(self):
-        t = read("README.md")
+        # the branch table moved from the top-level README (a page for users) to rl/README.md
+        self.assertNotIn("Start new work here.", read("README.md"))
+        self.assertIn("rl/README.md", read("README.md"))
+        t = read("rl/README.md")
         self.assertNotIn("Start new work here.", t)
         self.assertIn("starts on `integration`", t)
         self.assertIn("`cpu-only` (did not run on a device) or `hardware-verified`", t)
