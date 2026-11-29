@@ -14,6 +14,7 @@ level because the records, `backends.json` and every script's `sys.path` name th
   [`best.tsv`](best.tsv), printed by `python rl/tools/best.py`.
 - Rebuild one number from a single checkout: [`REPRODUCE.md`](REPRODUCE.md).
 - Per-probe index (question, hardware, result files): [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md).
+- Recipe for a Miles trainer driving trn2 rollout engines (up to the first launch; not run end to end): [`docs/rl/recipes/rl-loop-trn2.md`](../docs/rl/recipes/rl-loop-trn2.md).
 
 ## Script groups
 
