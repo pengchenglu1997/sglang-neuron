@@ -86,7 +86,7 @@ class Escaping(unittest.TestCase):
         self.assertEqual(body.count("<!--"), 1)
         self.assertEqual(body.count("-->"), 1)
         self.assertEqual(uw.parse_state(body), uw.state_of(snap(prs)))
-        rows = [ln for ln in body.splitlines() if ln.startswith("| [")]
+        rows = [ln for ln in body.splitlines() if ln[:2] == "| " and ln[2:3].isdigit()]
         self.assertEqual(len(rows), len(HOSTILE))
         for line in rows:
             self.assertEqual(len(re.findall(r"(?<!\\)\|", line)), 4)
@@ -139,7 +139,7 @@ class Growth(unittest.TestCase):
         self.assertLessEqual(len(body), uw.MAX_BODY)
         m = re.search(r"and ([0-9]+) more open PRs \(not listed\)", body)
         self.assertTrue(m)
-        rows = [ln for ln in body.splitlines() if ln.startswith("| [")]
+        rows = [ln for ln in body.splitlines() if ln[:2] == "| " and ln[2:3].isdigit()]
         self.assertEqual(len(rows) + int(m.group(1)), 3000)
         self.assertIsNotNone(uw.parse_state(body))
 
@@ -166,10 +166,11 @@ class Layout(unittest.TestCase):
         hot, ours, others = body.index("### Touch our files"), body.index("### Ours"), body.index("### Others")
         self.assertLess(hot, ours)
         self.assertLess(ours, others)
-        self.assertRegex(body[hot:ours], r"\| \[2\]\(.*\) \| t \(draft\) \| dev \| a\.py, b\.py \(\+1 more\) \|")
-        self.assertRegex(body[ours:others], r"- \[3\]\(")
+        self.assertRegex(body[hot:ours], r"\| 2 \| t \(draft\) \| dev \| a\.py, b\.py \(\+1 more\) \|")
+        self.assertRegex(body[ours:others], r"- 3 ")
+        self.assertNotIn("/pull/", body)   # a link to an upstream pull request would show on its timeline
         self.assertNotIn("[3](", body[others:])
-        self.assertIn("[1](", body[others:])
+        self.assertIn("| 1 | t | dev |", body[others:])
         self.assertIn("[4](", body[others:])
         self.assertNotIn("Updated", body)
 
@@ -195,15 +196,15 @@ class Changes(unittest.TestCase):
         s = snap([pr(1, "merged"), pr(2, draft=False), pr(3, "closed"), pr(4, head=C, touches=["x.py"]),
                   pr(5, "open"), pr(6, head=C, touches=[]), pr(7, draft=True)], head=B)
         ch = uw.detect_changes(self.old, s, moved_by=3)
-        link = "[%d](https://github.com/sgl-project/sglang-neuron/pull/%d) (t, by dev)"
+        link = "%d (t, by dev)"
         want = [
             "Upstream default branch moved by 3 commit(s).",
-            "Pull request %s was merged." % (link % (1, 1)),
-            "Pull request %s was marked ready for review." % (link % (2, 2)),
-            "Pull request %s was closed without a merge." % (link % (3, 3)),
-            "Pull request %s has new commits and touches our files: x.py." % (link % (4, 4)),
-            "Pull request %s was reopened." % (link % (5, 5)),
-            "New upstream pull request %s, open, draft." % (link % (7, 7)),
+            "Pull request %s was merged." % (link % 1),
+            "Pull request %s was marked ready for review." % (link % 2),
+            "Pull request %s was closed without a merge." % (link % 3),
+            "Pull request %s has new commits and touches our files: x.py." % (link % 4),
+            "Pull request %s was reopened." % (link % 5),
+            "New upstream pull request %s, open, draft." % (link % 7),
         ]
         self.assertEqual(ch, want)  # PR 6 has new commits without overlap: not reported
 
