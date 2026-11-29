@@ -204,10 +204,23 @@ class BestTest(unittest.TestCase):
         self.summary(("M", "k_a", "k_c", "switches off", "k_b"))
         code, out = self.run_main("--summary")
         self.assertEqual(code, 0, out)
-        self.assertIn("| M | 3,337.3 / 3,326.7 | 3,300.0 (switches off) | 2,378.2 / 2,376.0 |", out)
-        self.assertIn("| not distinguished at screen tier | 1.40x |", out)
+        self.assertIn("| M | 3,337.3 / 3,326.7 | 3,300.0 (switches off) | 2,378.2 / 2,376.0 | screen |", out)
+        # one line per model: the means, then fork/without (inside the band), fork/vllm, without/vllm, and the tier
+        self.assertIn("- **M**: 3,300.0 tok/s (switches off) -> 3,332.0 tok/s (this fork, switches on): within 10 "
+                      "percent, not distinguished at screen tier. vllm-neuron: 2,377.1 tok/s; switches on against it: "
+                      "1.40x; switches off against it: 1.39x. Tier screen.", out)
+        self.assertIn("pass 1 / pass 2, tok/s at concurrency 32", out)
         self.assertNotIn("1.01", out)
         self.assertNotIn("%", out)
+
+    def test_summary_tier_is_printed_for_each_model(self):
+        self.tsv(("k_a", "kernel on", "M", "s/a_p1.csv;s/a_p2.csv", SEL, "-", "paired(7)"),
+                 ("k_b", "other engine", "M", "s/b_p1.csv;s/b_p2.csv", SEL, "-", "screen"),
+                 ("k_c", "off", "M", "s/c_p1.csv", SEL, "-", "screen"))
+        self.summary(("M", "k_a", "k_c", "off", "k_b"))
+        out = self.run_main("--summary")[1]
+        self.assertIn("Tier paired(7) / screen.", out)
+        self.assertIn("| paired(7) / screen |", out)
 
     def test_summary_gives_no_ratio_at_paired_tier(self):
         self.tsv(("k_a", "kernel on", "M", "s/a_p1.csv;s/a_p2.csv", SEL, "-", "paired(7)"),
@@ -264,6 +277,54 @@ class BestTest(unittest.TestCase):
         code, out = self.run_main("--check", "README.md")
         self.assertEqual(code, 1, out)
         self.assertIn("has no rows", out)
+
+    # ---- the steps (rl/best_steps.tsv) ----
+    def steps(self, *rows):
+        with open(os.path.join(self.root, "rl", "best_steps.tsv"), "w", newline="") as fh:
+            fh.write("model\tkey\tlabel\n" + "".join("\t".join(r) + "\n" for r in rows))
+
+    def test_steps_ratio_to_the_row_above_only_outside_the_band(self):
+        self.summary_rows()
+        self.steps(("M", "k_b", "off"), ("M", "k_c", "one switch"), ("M", "k_a", "both switches"))
+        code, out = self.run_main("--steps")
+        self.assertEqual(code, 0, out)
+        self.assertIn("| M | off | 2,378.2 / 2,376.0 | - | screen |", out)
+        self.assertIn("| M | one switch | 3,300.0 | 1.39x | screen |", out)
+        self.assertIn("| M | both switches | 3,337.3 / 3,326.7 | within 10 percent, not distinguished at screen tier |", out)
+        self.assertIn("tok/s at concurrency 32, pass 1 / pass 2", out)
+
+    def test_steps_start_again_for_each_model(self):
+        self.tsv(("k_a", "x", "M", "s/a_p1.csv", SEL, "-", "screen"),
+                 ("k_b", "y", "N", "s/b_p1.csv", SEL, "-", "screen"))
+        self.steps(("M", "k_a", "a"), ("N", "k_b", "b"))
+        out = self.run_main("--steps")[1]
+        self.assertIn("| N | b | 2,378.2 | - | screen |", out)
+
+    def test_steps_bad_rows_fail(self):
+        self.tsv(("k_a", "x", "M", "s/a_p1.csv", SEL, "-", "screen"),
+                 ("k_b", "y", "M", "s/b_p1.csv", "output_token_throughput_tps:concurrency=8", "-", "screen"))
+        self.steps(("M", "k_a", " "), ("N", "k_a", "x"), ("M", "nope", "x"), ("M", "k_b", "see trainium-rl-hub"))
+        code, out = self.run_main("--check")
+        self.assertEqual(code, 1, out)
+        for want in ("label is empty", "is model M, not N", "'nope' is not a key", "has selector", "cites a hub"):
+            self.assertIn(want, out)
+
+    def test_steps_block_check_and_write(self):
+        self.summary_rows()
+        self.steps(("M", "k_b", "off"), ("M", "k_a", "on"))
+        self.doc("README.md", "a\n" + best.T_BEGIN + "\nold\n" + best.T_END + "\n")
+        code, out = self.run_main("--check", "README.md")
+        self.assertEqual(code, 1)
+        self.assertIn("best-steps block is stale", out)
+        self.assertEqual(self.run_main("--write", "README.md")[0], 0)
+        self.assertEqual(self.run_main("--check", "README.md", "--require-block")[0], 0)
+
+    def test_steps_block_without_a_steps_file_fails(self):
+        self.good()
+        self.doc("README.md", best.T_BEGIN + "\n" + best.T_END + "\n")
+        code, out = self.run_main("--check", "README.md")
+        self.assertEqual(code, 1, out)
+        self.assertIn("rl/best_steps.tsv has no rows", out)
 
     def test_real_repository_rows_are_sound(self):
         root = os.path.dirname(os.path.dirname(helpers.TOOLS))

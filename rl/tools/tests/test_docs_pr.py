@@ -139,6 +139,8 @@ class GeneratedBlocksOfTheRealDocs(unittest.TestCase):
         # README.md: the short summary for a first reader; docs/rl/RESULTS.md: the full table with keys and files.
         self.assertRegex(self.read("README.md"), r"(?m)^<!-- best-summary:begin [^>]*-->\s*$")
         self.assertRegex(self.read("README.md"), r"(?m)^<!-- best-summary:end -->\s*$")
+        self.assertRegex(self.read("README.md"), r"(?m)^<!-- best-steps:begin [^>]*-->\s*$")
+        self.assertRegex(self.read("README.md"), r"(?m)^<!-- best-steps:end -->\s*$")
         self.assertRegex(self.read("docs/rl/RESULTS.md"), r"(?m)^<!-- best:begin [^>]*-->\s*$")
         self.assertRegex(self.read("docs/rl/RESULTS.md"), r"(?m)^<!-- best:end -->\s*$")
         self.assertRegex(self.read("README.md"), r"(?m)^<!-- switches:begin [^>]*-->\s*$")
