@@ -60,11 +60,10 @@ bash rl/srv_sglang_neuron.sh stop sgn_q06
 
 - Qwen3-8B: download `Qwen/Qwen3-8B` the same way and add `SGL_SCRIPT=/opt/sglang-neuron/examples/qwen3_8b/run_server.sh` to step 3.
 - Switches off: leave `SGL_ENV` empty. Use a separate `SGL_CACHE` for each switch setting (the kernel sources are part of the cache key).
-- What ran: the session of 2026-11-26 started its servers through `rl/srv_sglang_neuron.sh` with these variables, these flags and
-  the released image (via `rl/s4_prep.sh` and `rl/s4_x.sh`; [rl/REPRODUCE.md](rl/REPRODUCE.md)). Not rerun since, and not
-  run as typed here: the patch folder of that session was copied by hand; a folder built by step 1 has the same files
-  (the `sha256sum -c` check) but has not itself been started; the requests of step 4 were not sent. If step 1 prints
-  FAILED, `main` has moved past the measured files: build with `--ref 9857f66` to get them.
+- What ran: the session of 2026-11-26 started its servers through `rl/srv_sglang_neuron.sh` with these variables, flags and
+  image (via `rl/s4_prep.sh` and `rl/s4_x.sh`; [rl/REPRODUCE.md](rl/REPRODUCE.md)). Not rerun since, and not run as typed
+  here: that session's patch folder was copied by hand, and a folder built by step 1 holds the same files (`sha256sum -c`)
+  but was never started; step 4's requests were not sent. If step 1 prints FAILED, `main` moved past the measured files: use `--ref 9857f66`.
 - The other way, building the plugin from this fork's source as the upstream README describes, was not tried on hardware.
 
 ## The switches
@@ -86,8 +85,7 @@ Both are off by default and listed from the code on `main` by `python rl/tools/s
   concurrency 32 (screen tier; `q06_lmh_on` against `q06_kernel` in the full table); not distinguished on Qwen3-8B. Cost: a model that
   ties its embeddings (Qwen3-0.6B) holds one extra vocabulary shard per rank; Qwen3-8B only changes the layout. Not tried
   with a weight update (`main` has no in-place reload). Values other than 0 and 1 are refused.
-- `main` also carries a compile-cache stamp fix with no switch ([docs/rl/RESULTS.md](docs/rl/RESULTS.md) section 8.2).
-  Other kernels, not on `main`: [docs/rl/KERNELS.md](docs/rl/KERNELS.md).
+- `main` also carries a compile-cache stamp fix with no switch ([docs/rl/RESULTS.md](docs/rl/RESULTS.md) section 8.2). Kernel designs: [docs/rl/KERNELS.md](docs/rl/KERNELS.md).
 
 ## Check or reproduce a number
 
@@ -111,8 +109,6 @@ and the released image for Qwen3-8B (`q8_rel`); the summary pairs live in [rl/be
 | `upstream-main` | Upstream `main`, unchanged; moved by hand | Nobody; it is a copy |
 | `feat/*`, `fix/*` | One piece of work each; a branch for upstream starts from `upstream-main` | Whoever claimed the work |
 
-| What | Where |
-|---|---|
-| Tasks, results ledger, plans | team hub (private, team members only): https://github.com/pengchenglu1997/trainium-rl-hub |
-| Engine code and tests; kernel designs | `sglang_neuron/`, `tests/`; [docs/rl/KERNELS.md](docs/rl/KERNELS.md) |
-| Run scripts, raw results, checks | [rl/](rl/README.md), `rl/data/<date>_<tag>/`, `rl/tools/` |
+Where things live: engine code and tests in `sglang_neuron/` and `tests/`; run scripts, raw results (`rl/data/<date>_<tag>/`)
+and the checks (`rl/tools/`) in [rl/](rl/README.md); tasks, results ledger and plans in the team hub (private, team members
+only): https://github.com/pengchenglu1997/trainium-rl-hub
