@@ -8,6 +8,8 @@ fails a branch that carries it). It holds the scripts that measure the engine ch
 wrote, and the checks that keep the public text honest. Paths below are relative to this folder; scripts sit at the top
 level because the records, `backends.json` and every script's `sys.path` name them.
 
+- Raw result files: [`data/`](data/). Kernel notes: [`docs/rl/KERNELS.md`](../docs/rl/KERNELS.md). Upstream status:
+  [our pull requests](https://github.com/sgl-project/sglang-neuron/pulls?q=is%3Apr+author%3Apengchenglu1997), or `bash rl/tools/fork_state.sh`.
 - Rules for a measurement and what a public number may claim: [`METHOD.md`](METHOD.md). Headline numbers and their tier:
   [`best.tsv`](best.tsv), printed by `python rl/tools/best.py`.
 - Rebuild one number from a single checkout: [`REPRODUCE.md`](REPRODUCE.md).
