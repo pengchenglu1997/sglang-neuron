@@ -1,5 +1,9 @@
 # Results
 
+New here: this page lists every measured result of the fork with the file it comes from. The short summary is on the
+[README](../../README.md); the full headline table is in section 9; the sampler kernel is measured in section 8.5 (branch
+`feat/sampler-kernel`, 2026-11-24) and both switches on `main` in section 9.
+
 Public claims of the RL post-training work on Trainium2 with SGLang-Neuron, and the file each number comes from.
 The headline numbers and what they are compared with: the block in section 9, printed by `python rl/tools/best.py`.
 

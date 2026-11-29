@@ -14,8 +14,7 @@ git remote add mine https://github.com/<you>/sglang-neuron.git; git config user.
 git fetch --multiple origin upstream && bash rl/tools/fork_state.sh     # branches, pull requests, our upstream pull requests, mirror
 ```
 If the two logins of the first line are the same, you act as the lead: GitHub rejects none of your pushes, so every push, pull request
-and upstream action still waits for the lead's yes typed in this session. `.claude/settings.json` asks the human before `git push`, `gh pr create`,
-gh writes upstream and cloud launches; it covers the usual forms only and is not a boundary (aliases, scripts and other tools pass); the prompt is not the yes. CPU tests (`tests/cpu`,
+and upstream action still waits for the lead's yes typed in this session. `.claude/settings.json` and its hook (the same files as in the hub) ask the human before a gh write outside the team's repositories, a `git push` to sgl-project or to a remote that cannot be read, and cloud launches (a push to the team's own remotes does not ask); the hook is a seat belt, not the rule; a prompt is not the yes. CPU tests (`tests/cpu`,
 `tests/**/selftest_*.py`) need Python 3.11+ with torch (CPU build), safetensors and pytest; installing them is a download: ask first.
 State is read, never written here. A command and a document that disagree: on a fact the command wins; on a permission the stricter applies.
 

@@ -2,30 +2,43 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "ask": [
-      "Bash(git push *)",
-      "Bash(gh pr create *)",
       "Bash(aws * run-instances *)",
-      "Bash(aws * start-instances *)",
       "Bash(aws * request-spot-instances *)",
+      "Bash(aws * start-instances *)",
       "Bash(aws * request-spot-fleet *)",
       "Bash(aws * create-fleet *)",
-      "PowerShell(git push *)",
-      "PowerShell(gh pr create *)",
+      "Bash(aws * set-desired-capacity *)",
+      "Bash(aws * update-auto-scaling-group *)",
       "PowerShell(aws * run-instances *)",
-      "PowerShell(aws * start-instances *)",
       "PowerShell(aws * request-spot-instances *)",
+      "PowerShell(aws * start-instances *)",
       "PowerShell(aws * request-spot-fleet *)",
-      "PowerShell(aws * create-fleet *)"
+      "PowerShell(aws * create-fleet *)",
+      "PowerShell(aws * set-desired-capacity *)",
+      "PowerShell(aws * update-auto-scaling-group *)"
     ]
   },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell",
+        "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/ask_before_publish.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/seatbelt.sh\"",
+            "timeout": 60,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/seatbelt.sh\"",
+            "timeout": 60,
+            "onFailure": "block"
           }
         ]
       }
