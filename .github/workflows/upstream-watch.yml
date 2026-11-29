@@ -1,0 +1,42 @@
+name: upstream-watch
+
+# Fork only. Once a day, and on demand: rl/tools/upstream_watch.py --update reads the upstream repository (read only) and keeps the
+# issue "Upstream watch" of this fork current: one comment per run that found a change, the body regenerated. Nothing here is
+# written to upstream. The issue is created by the first run; the fork needs issues enabled (a repository setting).
+# GitHub stops scheduled workflows of a repository with no activity for 60 days; a run by hand (workflow_dispatch) starts them again.
+on:
+  schedule:
+    - cron: "17 15 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Upstream watch
+    if: github.repository == 'pengchenglu1997/sglang-neuron'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Fetch the branches that define our files
+        run: |
+          set -eu
+          git fetch --no-tags origin '+refs/heads/upstream-main:refs/remotes/origin/upstream-main' '+refs/heads/main:refs/remotes/origin/main' '+refs/heads/integration:refs/remotes/origin/integration'
+      - name: Compare upstream with the fork and update the issue
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python rl/tools/upstream_watch.py --update
