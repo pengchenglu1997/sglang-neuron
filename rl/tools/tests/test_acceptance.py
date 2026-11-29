@@ -24,7 +24,6 @@ TOOLS = helpers.TOOLS
 ROOT = os.path.dirname(os.path.dirname(TOOLS))
 SH = os.path.join(TOOLS, "upstream_ready.sh")
 SCRUB = os.path.join(TOOLS, "scrub_check.py")
-HOOK = os.path.join(ROOT, ".claude", "hooks", "ask_before_publish.sh")
 BAD_ID = "i-" + "0abc123def4567890"      # built from pieces so that this file is not itself a hit
 CHECKS_STEP = "Team checks F2-F8 and F10 (any failing check fails the job)"
 
@@ -342,16 +341,31 @@ class SelftestTemplate(unittest.TestCase):
 
 
 class ClaudeSettingsAndHook(unittest.TestCase):
-    def test_settings_hold_the_ask_rules_and_the_hook(self):
+    # git blob ids of the three seat belt files; the same ids as in the team hub (the lead decided on one version in both)
+    BLOBS = {".claude/settings.json": "7ce15022cb79e2064e4f90e784bcf77858bc1e17",
+             ".claude/hooks/seatbelt.sh": "67a2344d7f5a7dba81c222768ae08d966a283739",
+             ".claude/hooks/seatbelt.py": "dd2d498cf55da74567955d1c6f2b3932d83d6627"}
+
+    def test_settings_hold_the_launch_rules_and_the_hook(self):
         s = json.loads(read(".claude/settings.json"))
         ask = s["permissions"]["ask"]
         for tool in ("Bash", "PowerShell"):
-            for rule in ("git push *", "gh pr create *", "aws * run-instances *"):
-                self.assertIn("%s(%s)" % (tool, rule), ask)
+            self.assertIn("%s(aws * run-instances *)" % tool, ask)
+            # a push to the team's own remotes does not ask any more: the hook asks for sgl-project and unreadable remotes
+            for rule in ("git push *", "gh pr create *"):
+                self.assertNotIn("%s(%s)" % (tool, rule), ask)
         self.assertNotIn("allow", s["permissions"])
-        hook = s["hooks"]["PreToolUse"][0]
-        self.assertEqual(hook["matcher"], "Bash|PowerShell")
-        self.assertIn(".claude/hooks/ask_before_publish.sh", hook["hooks"][0]["command"])
+        self.assertEqual([e["matcher"] for e in s["hooks"]["PreToolUse"]], ["Bash", "PowerShell"])
+        for e in s["hooks"]["PreToolUse"]:
+            self.assertIn(".claude/hooks/seatbelt.sh", e["hooks"][0]["command"])
+
+    def test_the_three_files_are_the_hubs_bytes_and_the_old_hook_is_gone(self):
+        for rel, blob in self.BLOBS.items():
+            data = read(rel).encode("utf-8")
+            self.assertNotIn(b"\r", data, rel)
+            self.assertEqual(hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest(), blob, rel)
+        self.assertFalse(os.path.exists(os.path.join(ROOT, ".claude", "hooks", "ask_before_publish.sh")))
+        self.assertEqual(sorted(os.listdir(os.path.join(ROOT, ".claude", "hooks"))), ["seatbelt.py", "seatbelt.sh"])
 
     def test_claude_folder_is_a_team_path(self):
         self.assertTrue(common.is_team(".claude/settings.json"))
@@ -362,60 +376,8 @@ class ClaudeSettingsAndHook(unittest.TestCase):
                            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.assertEqual(p.returncode, 0, p.stdout.decode() + p.stderr.decode())
 
-    @unittest.skipUnless(HAVE_BASH, "bash is needed")
-    def test_hook_asks_for_writes_upstream_pushes_and_launches_only(self):
-        def decide(cmd):
-            data = json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}}).encode()
-            p = subprocess.run(["bash", HOOK], input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            self.assertEqual(p.returncode, 0, p.stderr)
-            out = p.stdout.decode().strip()
-            if not out:
-                return None
-            return json.loads(out)["hookSpecificOutput"]["permissionDecision"]
-        for cmd in ("gh pr comment 25 -R sgl-project/sglang-neuron --body x",
-                    "gh api repos/sgl-project/sglang-neuron/issues/25/comments -f body=x",
-                    "gh -R sgl-project/sglang-neuron pr ready 25",
-                    "git push mine feat/x", "git -C . push origin main", "cd a && git push",
-                    "gh pr create --base main", "aws --profile p ec2 run-instances --count 1"):
-            self.assertEqual(decide(cmd), "ask", cmd)
-        for cmd in ("gh pr view 25 -R sgl-project/sglang-neuron", "gh api repos/sgl-project/sglang-neuron/pulls/25",
-                    "git status", "git log --grep push", "aws ec2 describe-instances", "python rl/tools/best.py"):
-            self.assertIsNone(decide(cmd), cmd)
-        self.decide = decide
-
-    @unittest.skipUnless(HAVE_BASH, "bash is needed")
-    def test_hook_review_bypasses_are_asked(self):
-        self.test_hook_asks_for_writes_upstream_pushes_and_launches_only()
-        decide = self.decide
-        for cmd in (
-                # a newline in the command is the two characters backslash n in the JSON text
-                "echo a\ngh pr comment 5 -R sgl-project/sglang-neuron --body x",
-                "echo a\ngh api -X POST repos/sgl-project/sglang-neuron/issues/1/comments",
-                "cd /x\ngit -C . push mine x", "cd /x\r\n\tgit push mine x",
-                # characters right after push
-                "git -C . push;echo", "git -C /x push&&echo ok", "git -C . push)", "git -C .\tpush\tmine",
-                # option forms of git
-                'git -C "/tmp/my dir" push mine x', "git -C 'my dir' push mine x", "git --git-dir .git push mine x",
-                "git --work-tree=/w --git-dir=/w/.git push mine x", "git -c user.name=x -C . push",
-                # gh writes that never name sgl-project (the default repository of a clone of the fork is upstream)
-                "gh pr comment 12 --body hi", "gh issue create -t x -b y", "gh pr edit 3 --title t", "gh pr ready 3",
-                "gh pr merge 3", "gh pr new --fill", "gh issue new -t x", "gh label create x",
-                "gh api repos/{owner}/{repo}/issues/1/comments -f body=hi",
-                "gh api repos/sgl-project/sglang-neuron/issues/1/comments --raw-field=body=hi",
-                "gh api repos/sgl-project/sglang-neuron/issues/1/comments -fbody=hi",
-                "gh api repos/x/y/issues --input b.json", "gh api -XPOST repos/x/y/issues",
-                "R=sgl; gh pr comment 1 -R ${R}-project/sglang-neuron --body x",
-                "gh pr comment 1 -R pengchenglu1997/sglang-neuron --body x; gh pr comment 2 --body y"):
-            self.assertEqual(decide(cmd), "ask", repr(cmd))
-        for cmd in ("gh pr comment 12 -R pengchenglu1997/sglang-neuron --body hi",
-                    "gh issue create --repo=pengchenglu1997/trainium-rl-hub -t x -b y",
-                    "gh api repos/pengchenglu1997/sglang-neuron/issues/1/comments -f body=hi",
-                    "gh api -X GET repos/sgl-project/sglang-neuron/pulls -f state=open",
-                    "gh pr list", "gh pr checks 3", "gh issue view 4", "git pushd", "echo a\ngit status"):
-            self.assertIsNone(decide(cmd), repr(cmd))
-
     def test_agents_says_the_prompt_is_not_a_boundary(self):
-        self.assertIn("usual forms only and is not a boundary", read("AGENTS.md"))
+        self.assertIn("is a seat belt, not the rule; a prompt is not the yes", read("AGENTS.md"))
 
 
 class LmHeadPatchManifest(unittest.TestCase):
