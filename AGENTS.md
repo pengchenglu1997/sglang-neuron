@@ -52,7 +52,7 @@ and merges with a merge commit. Name the label you ask for in the body; never pa
   copy `rl/tools/selftest_template.py` to `tests/<area>/selftest_<topic>.py`, delete its header, replace its failing placeholder check. Without one the script exits 3 (not READY) and the
   human records the manual check in the upstream decision instead. Exit 2 "cannot run tests: needs <module>" is a missing
   dependency (section 0), not a failing test. The same head is merged into `main` and sent upstream; never cherry-pick it to another name.
-- New upstream pull requests: `git fetch` the fork remote, then `GITHUB_TOKEN=$(gh auth token) python rl/tools/upstream_watch.py --print` (the issue "Upstream watch" shows the same once the lead enables issues). When one touches our files, read its diff against our branch and tell the lead; if our branch needs a rebase on `upstream-main`, ask the lead; comment on nothing upstream without the lead's yes (section 7).
+- New upstream pull requests: `git fetch` the fork remote, then `GITHUB_TOKEN=$(gh auth token) python rl/tools/upstream_watch.py --print` (the issue "Upstream watch" shows the same). When one touches our files, read its diff against our branch and tell the lead; if our branch needs a rebase on `upstream-main`, ask the lead; comment on nothing upstream without the lead's yes (section 7).
 - Evidence links in an upstream text: `https://github.com/pengchenglu1997/sglang-neuron/tree/<sha>/rl/data/...`. `gh pr create`
   defaults to the upstream repository: for a team pull request always pass `-R pengchenglu1997/sglang-neuron`.
 - Every upstream action (a head pushed, a pull request opened or made ready, a comment, a body edit) needs the lead's yes
