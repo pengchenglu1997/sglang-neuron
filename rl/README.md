@@ -1,5 +1,8 @@
 # rl/: team tooling for RL post-training on Trainium2
 
+New here to check a number: start at [`REPRODUCE.md`](REPRODUCE.md) (one number, step by step) and the README of a
+session folder under [`data/`](data/) (what ran, which files hold what).
+
 This folder is team tooling. It is not part of sglang-neuron and never travels upstream (`rl/tools/upstream_ready.sh`
 fails a branch that carries it). It holds the scripts that measure the engine changes of this fork, the raw files they
 wrote, and the checks that keep the public text honest. Paths below are relative to this folder; scripts sit at the top

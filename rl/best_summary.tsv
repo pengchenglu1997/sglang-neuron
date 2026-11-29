@@ -1,0 +1,3 @@
+model	fork	without	without_label	vllm
+Qwen3-0.6B	q06_lmh_on	q06_off	this fork, switches off	q06_vllm
+Qwen3-8B	q8_lmh_on	q8_rel	released image v0.1.0	q8_vllm

@@ -188,6 +188,83 @@ class BestTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("metric", out)
 
+    # ---- the summary (rl/best_summary.tsv) ----
+    def summary_rows(self):
+        # k_a 3,337.3 / 3,326.7; k_b 2,378.2 / 2,376.0 (ratio 1.40); k_c 3,300.0 (within 10 percent of k_a)
+        self.tsv(("k_a", "kernel on", "M", "s/a_p1.csv;s/a_p2.csv", SEL, "-", "screen"),
+                 ("k_b", "other engine", "M", "s/b_p1.csv;s/b_p2.csv", SEL, "-", "screen"),
+                 ("k_c", "off", "M", "s/c_p1.csv", SEL, "-", "screen"))
+
+    def summary(self, *rows):
+        with open(os.path.join(self.root, "rl", "best_summary.tsv"), "w", newline="") as fh:
+            fh.write("model\tfork\twithout\twithout_label\tvllm\n" + "".join("\t".join(r) + "\n" for r in rows))
+
+    def test_summary_ratio_only_outside_the_screen_band(self):
+        self.summary_rows()
+        self.summary(("M", "k_a", "k_c", "switches off", "k_b"))
+        code, out = self.run_main("--summary")
+        self.assertEqual(code, 0, out)
+        self.assertIn("| M | 3,337.3 / 3,326.7 | 3,300.0 (switches off) | 2,378.2 / 2,376.0 |", out)
+        self.assertIn("| not distinguished at screen tier | 1.40x |", out)
+        self.assertNotIn("1.01", out)
+        self.assertNotIn("%", out)
+
+    def test_summary_gives_no_ratio_at_paired_tier(self):
+        self.tsv(("k_a", "kernel on", "M", "s/a_p1.csv;s/a_p2.csv", SEL, "-", "paired(7)"),
+                 ("k_b", "other engine", "M", "s/b_p1.csv;s/b_p2.csv", SEL, "-", "screen"),
+                 ("k_c", "off", "M", "s/c_p1.csv", SEL, "-", "screen"))
+        self.summary(("M", "k_a", "k_c", "off", "k_b"))
+        out = self.run_main("--summary")[1]
+        self.assertNotIn("1.40x", out)
+        self.assertIn("paired tier: see the full table", out)
+
+    def test_summary_unknown_key_other_model_and_empty_label_fail(self):
+        self.summary_rows()
+        self.tsv(("k_a", "kernel on", "M", "s/a_p1.csv;s/a_p2.csv", SEL, "-", "screen"),
+                 ("k_b", "other engine", "N", "s/b_p1.csv;s/b_p2.csv", SEL, "-", "screen"))
+        self.summary(("M", "k_a", "nope", " ", "k_b"))
+        code, out = self.run_main("--check")
+        self.assertEqual(code, 1, out)
+        for want in ("without 'nope' is not a key", "is model N, not M", "without_label is empty"):
+            self.assertIn(want, out)
+
+    def test_summary_selector_must_match_the_fork_row(self):
+        self.tsv(("k_a", "kernel on", "M", "s/a_p1.csv;s/a_p2.csv", SEL, "-", "screen"),
+                 ("k_b", "other", "M", "s/b_p1.csv", "output_token_throughput_tps:concurrency=8", "-", "screen"))
+        self.summary(("M", "k_a", "k_b", "off", "k_b"))
+        code, out = self.run_main("--check")
+        self.assertEqual(code, 1, out)
+        self.assertIn("has selector", out)
+
+    def test_summary_block_check_write_and_stale_beside_the_full_block(self):
+        self.summary_rows()
+        self.summary(("M", "k_a", "k_c", "off", "k_b"))
+        self.doc("README.md", "a\n" + best.S_BEGIN + "\nold\n" + best.S_END + "\nb\n" + best.BEGIN + "\nold\n" + best.END + "\n")
+        code, out = self.run_main("--check", "README.md")
+        self.assertEqual(code, 1)
+        self.assertIn("best-summary block is stale", out)
+        self.assertIn("the best block is stale", out)
+        self.assertEqual(self.run_main("--write", "README.md")[0], 0)
+        self.assertEqual(self.run_main("--check", "README.md", "--require-block")[0], 0)
+        with open(os.path.join(self.root, "README.md"), "rb") as fh:
+            got = fh.read().decode()
+        self.assertIn("1.40x", got)
+        self.assertIn("| k_a | M |", got)
+
+    def test_summary_block_alone_satisfies_require_block(self):
+        self.summary_rows()
+        self.summary(("M", "k_a", "k_c", "off", "k_b"))
+        self.doc("README.md", best.S_BEGIN + "\nold\n" + best.S_END + "\n")
+        self.assertEqual(self.run_main("--write", "README.md")[0], 0)
+        self.assertEqual(self.run_main("--check", "README.md", "--require-block")[0], 0)
+
+    def test_summary_block_without_a_summary_file_fails(self):
+        self.good()
+        self.doc("README.md", best.S_BEGIN + "\n" + best.S_END + "\n")
+        code, out = self.run_main("--check", "README.md")
+        self.assertEqual(code, 1, out)
+        self.assertIn("has no rows", out)
+
     def test_real_repository_rows_are_sound(self):
         root = os.path.dirname(os.path.dirname(helpers.TOOLS))
         code, out = self.run_real(root)

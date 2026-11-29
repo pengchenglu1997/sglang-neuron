@@ -1,5 +1,5 @@
 """Fixtures of the documentation step: numbers_moved.py, integration_lines.py, and the generated blocks of the real
-README.md and docs/rl/RESULTS.md (their markers must exist, or F5 would pass without checking anything)."""
+README.md (summary) and docs/rl/RESULTS.md (full table): their markers must exist, or F5 would pass without checking anything."""
 import io
 import os
 import subprocess
@@ -135,10 +135,12 @@ class GeneratedBlocksOfTheRealDocs(unittest.TestCase):
         with io.open(os.path.join(ROOT, *rel.split("/")), encoding="utf-8", newline="") as fh:
             return fh.read()
 
-    def test_readme_and_results_hold_the_best_block_and_readme_the_switches_block(self):
-        for rel in ("README.md", "docs/rl/RESULTS.md"):
-            self.assertRegex(self.read(rel), r"(?m)^<!-- best:begin [^>]*-->\s*$", rel)
-            self.assertRegex(self.read(rel), r"(?m)^<!-- best:end -->\s*$", rel)
+    def test_readme_holds_the_summary_results_the_full_block_and_readme_the_switches_block(self):
+        # README.md: the short summary for a first reader; docs/rl/RESULTS.md: the full table with keys and files.
+        self.assertRegex(self.read("README.md"), r"(?m)^<!-- best-summary:begin [^>]*-->\s*$")
+        self.assertRegex(self.read("README.md"), r"(?m)^<!-- best-summary:end -->\s*$")
+        self.assertRegex(self.read("docs/rl/RESULTS.md"), r"(?m)^<!-- best:begin [^>]*-->\s*$")
+        self.assertRegex(self.read("docs/rl/RESULTS.md"), r"(?m)^<!-- best:end -->\s*$")
         self.assertRegex(self.read("README.md"), r"(?m)^<!-- switches:begin [^>]*-->\s*$")
         self.assertRegex(self.read("README.md"), r"(?m)^<!-- switches:end -->\s*$")
 
