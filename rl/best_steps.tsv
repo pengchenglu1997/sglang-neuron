@@ -1,0 +1,7 @@
+model	key	label
+Qwen3-0.6B	q06_off	this fork, both switches off
+Qwen3-0.6B	q06_kernel	this fork, sampler kernel on
+Qwen3-0.6B	q06_lmh_on	this fork, sampler kernel and LM head on
+Qwen3-8B	q8_rel	released image v0.1.0
+Qwen3-8B	q8_kernel	this fork, sampler kernel on
+Qwen3-8B	q8_lmh_on	this fork, sampler kernel and LM head on
