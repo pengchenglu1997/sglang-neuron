@@ -11,6 +11,7 @@
 /rl/METHOD.md         @pengchenglu1997
 /rl/best.tsv          @pengchenglu1997
 /rl/best_summary.tsv  @pengchenglu1997
+/rl/best_steps.tsv    @pengchenglu1997
 /.github/workflows/   @pengchenglu1997
 /.github/CODEOWNERS   @pengchenglu1997
 # The root .gitattributes (a TEAM path) is tier 3: it changes how every file is stored and compared, so only the lead
