@@ -171,7 +171,7 @@ class Layout(unittest.TestCase):
         self.assertNotIn("/pull/", body)   # a link to an upstream pull request would show on its timeline
         self.assertNotIn("[3](", body[others:])
         self.assertIn("| 1 | t | dev |", body[others:])
-        self.assertIn("[4](", body[others:])
+        self.assertIn("| 4 | t | dev |", body[others:])
         self.assertNotIn("Updated", body)
 
     def test_touch_not_computed_for_one_pull_request_is_in_the_first_group(self):
