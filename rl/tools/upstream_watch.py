@@ -243,8 +243,8 @@ def render_body(snap, upstream=UPSTREAM, fork_name=FORK):
     hot_ids = {p["number"] for p in hot}
     rest = [p for p in opened if not p["ours"] and p["number"] not in hot_ids]
     if snap["overlap_computed"]:
-        overlap_line = ("- Our files = engine paths that `%s` or `%s` changes against `%s` (team paths excluded). Branches read: %s." % (
-            MAIN_BRANCH, INTEGRATION_BRANCH, MIRROR_BRANCH, refs_text(snap)))
+        overlap_line = ("- Our files = engine paths that `%s` changes against `%s` (team paths and documents excluded). Branches read: %s." % (
+            MAIN_BRANCH, MIRROR_BRANCH, refs_text(snap)))
     else:
         overlap_line = "- Overlap with our files: not computed (%s)." % esc(snap.get("overlap_note", "no reason given"), 160)
     head = [
@@ -399,11 +399,18 @@ def our_files(repo, remote_name):
         refs[b] = sha
     if missing:
         return None, "missing branch(es) %s of remote %s; fetch them" % (", ".join(missing), remote_name)
+    # main only: integration also carries pull requests of other authors picked from upstream, which are not our work
     paths = set()
-    for b in (MAIN_BRANCH, INTEGRATION_BRANCH):
+    for b in (MAIN_BRANCH,):
         raw = run_git(repo, "diff", "--name-only", "-z", "--no-renames", refs[MIRROR_BRANCH] + "..." + refs[b])
         paths.update(p.decode("utf-8", "surrogateescape") for p in raw.split(b"\0") if p)
-    return {p for p in paths if not common.is_team(p)}, "ok"
+    return {p for p in paths if not common.is_team(p) and not is_document(p)}, "ok"
+
+
+def is_document(path):
+    """Documents are left out of "our files": most upstream pull requests add a row to the same guide pages, and such an
+    overlap says nothing about our code."""
+    return path.startswith("docs/") or path.lower().endswith(".md")
 
 
 def overlap(changed, ours):
